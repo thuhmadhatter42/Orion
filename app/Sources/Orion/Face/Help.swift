@@ -87,7 +87,7 @@ enum HelpText {
     // Advanced mode
     static let keyWheel = HelpTip(title: "KEY WHEEL", body: "Circle of fifths. Click a key to pin it.")
     static let notesHeard = HelpTip(title: "NOTES HEARD", body: "Note strength. Dotted = in the scale.")
-    static let chords = HelpTip(title: "CHORDS", body: "Click to play chord. Drag to a DAW as MIDI.")
+    static let chords = HelpTip(title: "CHORDS", body: "Click to play and copy MIDI. Drag to drop a clip.")
     static let quality = HelpTip(title: "TRIAD · 7TH · 9TH", body: "Chord size: 3 notes, add 7th, add 7th and 9th.")
     static let voicing = HelpTip(title: "INVERSION", body: "Root position, 1st inversion, 2nd inversion. OPEN = spread.")
     static let bars = HelpTip(title: "BAR", body: "Bars per chord when dragged out as MIDI.")

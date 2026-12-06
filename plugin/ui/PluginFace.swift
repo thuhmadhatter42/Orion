@@ -172,6 +172,14 @@ enum PluginFace {
                                             : "face: chord \(chord.asciiName) MIDI clip could not be written")
             return url
         }
+        a.copyChord = { chord in
+            let p = settings.harmony
+            let ok = ChordClip.copy(chord, voicing: p.voicing, bars: p.bars, key: result(m.state)?.keyInUse?.name)
+            FaceLog.line(m.token, ok ? "face: chord \(chord.asciiName) copied as a MIDI clip"
+                                     : "face: chord \(chord.asciiName) MIDI clip could not be copied")
+            if !ok { m.show("Could not copy \(chord.name) as MIDI.", kind: .error) }
+            return ok
+        }
         a.setHarmony = { settings.harmony = $0 }
         a.pickMatchKey = {
             menu(KeyChoice.allKeys.map { k in (k, settings.harmony.matchKey == k, { settings.harmony.matchKey = k }) }

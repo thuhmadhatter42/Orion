@@ -162,6 +162,11 @@ extension PocketActions {
             else { AppLog.log("\(surface): chord \(chord.asciiName) MIDI clip could not be written") }
             return url
         }
+        copyChord = { chord in
+            let ok = ChordClip.copy(chord, voicing: d.chordVoicing, bars: d.chordBars, key: shown()?.keyInUse?.name)
+            AppLog.log("\(surface): chord \(chord.asciiName) " + (ok ? "copied as a MIDI clip" : "MIDI clip could not be copied"))
+            return ok
+        }
         toggleMini = {
             let sp = SpellingSettings.shared
             let changes = Publishers.MergeMany([e.objectWillChange.map { _ in () }.eraseToAnyPublisher(),

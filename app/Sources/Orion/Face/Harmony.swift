@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 
 // Advanced mode's music logic (docs/plans/orra-parity.md §2): the Camelot code, the chord strip
@@ -104,15 +105,20 @@ enum ChordClip {
     }
 
     /// The .mid bytes (MidiExport's one writer): tempo, 4/4, the key, the chord held `bars`.
-    static func data(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double, key: String?) -> Data {
+    /// `bpm` nil = no tempo or meter event (the copy: Live asks "Import tempo and time signature
+    /// data?" when an Arrangement paste carries one).
+    static func data(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?, key: String?) -> Data {
         MidiExport.data(bpm: bpm, key: key, trackName: chord.asciiName,
                         notes: chord.notes(voicing), noteTicks: ticks(bars: bars), velocity: velocity)
     }
 
     /// "Cm7 root 2 bars 140 BPM.mid" (ASCII: every DAW takes it).
-    static func fileName(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double) -> String {
+    /// No BPM (the copy, which carries no tempo): "Cm7 root 2 bars.mid".
+    static func fileName(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?) -> String {
+        let base = "\(chord.asciiName) \(voicing.rawValue) \(bars) bar\(bars == 1 ? "" : "s")"
+        guard let bpm else { return base + ".mid" }
         let b = bpm == bpm.rounded() ? String(Int(bpm)) : String(format: "%.2f", bpm)
-        return "\(chord.asciiName) \(voicing.rawValue) \(bars) bar\(bars == 1 ? "" : "s") \(b) BPM.mid"
+        return "\(base) \(b) BPM.mid"
     }
 
     /// Where dragged clips are written (the system temp folder; macOS clears it).
@@ -120,8 +126,9 @@ enum ChordClip {
         FileManager.default.temporaryDirectory.appendingPathComponent("Beat Key Chords", isDirectory: true)
     }
 
-    /// Writes the clip for a drag; nil (and a log line) when it could not be written.
-    static func write(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double, key: String?,
+    /// Writes the clip for a drag (or, with bpm nil, for the copy); nil (and a log line) when it
+    /// could not be written.
+    static func write(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?, key: String?,
                       in dir: URL = ChordClip.directory) -> URL? {
         let url = dir.appendingPathComponent(fileName(chord, voicing: voicing, bars: bars, bpm: bpm))
         do {
@@ -132,5 +139,32 @@ enum ChordClip {
             AppLog.log("chord clip: could not write \(url.lastPathComponent): \(error.localizedDescription)")
             return nil
         }
+    }
+
+    /// Raw MIDI bytes: what Pro Tools' MIDI Editor pastes (it ignores a file URL).
+    static let pasteboardMidiType = NSPasteboard.PasteboardType("public.midi-audio")
+
+    /// ONE pasteboard item with the clip's file URL (Ableton Live pastes a .mid file into Session
+    /// slots and the Arrangement) and the same bytes as public.midi-audio (Pro Tools' MIDI Editor).
+    @discardableResult
+    static func put(_ bytes: Data, file url: URL, on pasteboard: NSPasteboard = .general) -> Bool {
+        let item = NSPasteboardItem()
+        item.setString(url.absoluteString, forType: .fileURL)
+        item.setData(bytes, forType: pasteboardMidiType)
+        pasteboard.clearContents()
+        return pasteboard.writeObjects([item])
+    }
+
+    /// The click's copy: writes the clip with no tempo event (the same writer as the drag) and puts
+    /// it on the clipboard. False (and a log line) when either step fails.
+    static func copy(_ chord: Chord, voicing: Voicing, bars: Int, key: String?,
+                     in dir: URL = ChordClip.directory, on pasteboard: NSPasteboard = .general) -> Bool {
+        guard let url = write(chord, voicing: voicing, bars: bars, bpm: nil, key: key, in: dir),
+              let bytes = try? Data(contentsOf: url) else { return false }
+        guard put(bytes, file: url, on: pasteboard) else {
+            AppLog.log("chord clip: could not put \(url.lastPathComponent) on the clipboard")
+            return false
+        }
+        return true
     }
 }

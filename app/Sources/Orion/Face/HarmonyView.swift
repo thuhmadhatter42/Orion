@@ -200,6 +200,8 @@ struct ChordFace: View {
     var hint: String? = nil
     var height: CGFloat = ChordFace.height
     var hover = false
+    /// The click just put the chord's MIDI clip on the clipboard: the numeral line says COPIED.
+    var copied = false
 
     static let height: CGFloat = 48
 
@@ -211,7 +213,7 @@ struct ChordFace: View {
             Text(chord.name).font(Theme.T.value)
                 .foregroundColor(lit ? palette.ink : tonic ? palette.a1 : palette.a2)
                 .lineLimit(1).minimumScaleFactor(0.8)
-            Text(chord.roman).font(Theme.T.caption)
+            Text(copied ? "COPIED" : chord.roman).font(Theme.T.caption)
                 .foregroundColor(lit ? palette.ink.opacity(0.8) : palette.a3)
                 .lineLimit(1)
         }
@@ -240,25 +242,39 @@ struct ChordFace: View {
     }
 }
 
-/// One chord: its name and numeral. Click = hear it; drag = its MIDI clip into a DAW or Finder.
+/// One chord: its name and numeral. Click = hear it and copy its MIDI clip (paste it in Pro Tools'
+/// MIDI Editor or Ableton Live); drag = the clip into a DAW or Finder.
 struct ChordCell: View {
     let chord: Chord
     let tonic: Bool
     let actions: PocketActions
     @State private var flash = false
     @State private var hover = false
+    @State private var copied = false
+    @State private var copiedToken = 0
+
+    /// How long the cell says COPIED.
+    static let copiedSeconds = 1.2
+
+    /// The hover tip; a surface that does not copy keeps the old wording.
+    static func tip(_ chord: Chord, copies: Bool) -> String {
+        copies ? "\(chord.name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW"
+               : "\(chord.name): click to hear, drag into your DAW for a MIDI clip"
+    }
 
     var body: some View {
-        ChordFace(chord: chord, tonic: tonic, lit: flash, hover: hover)
+        ChordFace(chord: chord, tonic: tonic, lit: flash, hover: hover, copied: copied)
         .contentShape(RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous))
         .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
         .onTapGesture(perform: play)
         .onDrag(drag)
         .pointingHand()
-        .nativeHelp("\(chord.name): click to hear, drag into your DAW for a MIDI clip")
+        .nativeHelp(ChordCell.tip(chord, copies: actions.copyChord != nil))
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text("\(chord.name), \(chord.roman)\(chord.borrowed ? ", borrowed" : "")"))
-        .accessibility(hint: Text("Plays the chord. Drag it into your DAW or Finder for a MIDI clip"))
+        .accessibility(hint: Text(actions.copyChord != nil
+                                  ? "Plays the chord and copies its MIDI clip. Drag it into your DAW or Finder to drop the clip"
+                                  : "Plays the chord. Drag it into your DAW or Finder for a MIDI clip"))
         .accessibility(addTraits: .isButton)
         .accessibilityAction(.default, play)
     }
@@ -268,6 +284,20 @@ struct ChordCell: View {
         withAnimation(.easeOut(duration: 0.08)) { flash = true }
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
             withAnimation(.easeOut(duration: 0.25)) { flash = false }
+        }
+        if let copy = actions.copyChord {
+            if copy(chord) { showCopied() } else { NSSound.beep() }
+        }
+    }
+
+    /// COPIED stays on the numeral line for `copiedSeconds`; a second click restarts the count.
+    private func showCopied() {
+        copiedToken += 1
+        let token = copiedToken
+        withAnimation(.easeOut(duration: 0.12)) { copied = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + ChordCell.copiedSeconds) {
+            guard token == copiedToken else { return }
+            withAnimation(.easeOut(duration: 0.25)) { copied = false }
         }
     }
 

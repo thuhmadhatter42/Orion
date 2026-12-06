@@ -29,6 +29,9 @@ struct PocketActions {
     /// and hands the file over (nil = it could not be written); the chord / MATCH TO choices.
     var playChord: (Chord) -> Void = { _ in }
     var chordFile: (Chord) -> URL? = { _ in nil }
+    /// A click also copies the chord's MIDI clip to the clipboard; true = it is there. nil = this
+    /// surface does not copy (the cell says nothing about it).
+    var copyChord: ((Chord) -> Bool)? = nil
     var setHarmony: (HarmonyPrefs) -> Void = { _ in }
     var pickMatchKey: () -> Void = {}
     /// MINI: Beat Key Mini's floating pad panel, open / closed.

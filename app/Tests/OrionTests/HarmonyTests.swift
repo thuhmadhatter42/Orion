@@ -194,6 +194,71 @@ final class HarmonyTests: XCTestCase {
         XCTAssertEqual(ChordClip.hearSeconds(bars: 4, bpm: 70), ChordClip.maxHearSeconds)
     }
 
+    func testChordCopyIsOneItemWithFileAndRawMidiAndNoTempo() throws {
+        let c = Harmony.diatonic("C", quality: .seventh)[1]            // Dm7
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("orion-copy-\(UUID().uuidString)")
+        addTeardownBlock { try? FileManager.default.removeItem(at: dir) }
+        let pb = NSPasteboard.withUniqueName()                         // never J's clipboard
+        addTeardownBlock { pb.releaseGlobally() }
+        XCTAssertTrue(ChordClip.copy(c, voicing: .root, bars: 2, key: "C", in: dir, on: pb))
+
+        // ONE item carrying both the file URL (Live) and the raw bytes (Pro Tools' MIDI Editor)
+        let items = try XCTUnwrap(pb.pasteboardItems)
+        XCTAssertEqual(items.count, 1)
+        let item = items[0]
+        XCTAssertTrue(item.types.contains(.fileURL))
+        XCTAssertTrue(item.types.contains(ChordClip.pasteboardMidiType))
+        XCTAssertEqual(ChordClip.pasteboardMidiType.rawValue, "public.midi-audio")
+        let url = try XCTUnwrap(URL(string: try XCTUnwrap(item.string(forType: .fileURL))))
+        XCTAssertEqual(url.lastPathComponent, "Dm7 root 2 bars.mid")
+        XCTAssertEqual(url.deletingLastPathComponent().standardizedFileURL.path, dir.standardizedFileURL.path)
+        let raw = try XCTUnwrap(item.data(forType: ChordClip.pasteboardMidiType))
+        XCTAssertEqual(raw, try Data(contentsOf: url), "the clipboard bytes are the file's bytes")
+
+        // the bytes are a valid SMF: header, one track of the stated length, the chord's notes, no tempo
+        let d = [UInt8](raw)
+        XCTAssertEqual(Array(d[0..<4]), Array("MThd".utf8))
+        XCTAssertEqual(Array(d[14..<18]), Array("MTrk".utf8))
+        let len = Int(d[18]) << 24 | Int(d[19]) << 16 | Int(d[20]) << 8 | Int(d[21])
+        let track = Array(d[22...])
+        XCTAssertEqual(track.count, len)
+        XCTAssertEqual(Array(track.suffix(3)), [0xFF, 0x2F, 0x00])
+        func find(_ seq: [UInt8]) -> Bool {
+            guard track.count >= seq.count else { return false }
+            return (0...(track.count - seq.count)).contains { Array(track[$0..<$0 + seq.count]) == seq }
+        }
+        XCTAssertFalse(find([0xFF, 0x51]), "no set-tempo event: Live would ask to import tempo")
+        XCTAssertFalse(find([0xFF, 0x58]), "no time-signature event either")
+        for n in c.notes(.root) {
+            XCTAssertTrue(find([0x90, UInt8(n), 96]), "note \(n) on")
+            XCTAssertTrue(find([0x80, UInt8(n), 0]), "note \(n) off")
+        }
+        XCTAssertEqual(track.filter { $0 == 0x90 }.count, c.notes(.root).count)
+        // the drag's file is unchanged: it still carries the tempo
+        let drag = [UInt8](ChordClip.data(c, voicing: .root, bars: 2, bpm: 120, key: "C"))
+        XCTAssertTrue(drag.count > d.count)
+        XCTAssertEqual(ChordClip.fileName(c, voicing: .root, bars: 2, bpm: 120), "Dm7 root 2 bars 120 BPM.mid")
+    }
+
+    func testChordCopyFailureReturnsFalse() {
+        let c = Harmony.diatonic("C", quality: .triad)[0]
+        // a folder that cannot be created (under a regular file): the copy fails, nothing is put on the board
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("orion-copy-file-\(UUID().uuidString)")
+        FileManager.default.createFile(atPath: file.path, contents: Data())
+        addTeardownBlock { try? FileManager.default.removeItem(at: file) }
+        let pb = NSPasteboard.withUniqueName()
+        addTeardownBlock { pb.releaseGlobally() }
+        XCTAssertFalse(ChordClip.copy(c, voicing: .root, bars: 1, key: nil, in: file.appendingPathComponent("sub"), on: pb))
+        XCTAssertNil(pb.pasteboardItems?.first)
+    }
+
+    func testChordCellTipSaysCopyOnlyWhereItCopies() {
+        let c = Harmony.diatonic("C", quality: .triad)[0]
+        XCTAssertTrue(ChordCell.tip(c, copies: true).contains("copy its MIDI clip"))
+        XCTAssertFalse(ChordCell.tip(c, copies: false).contains("copy"))
+        XCTAssertNil(PocketActions().copyChord)
+    }
+
     // MARK: the analyzer's chroma and tuning
 
     func testParseChromaAndTuningFromAFile() {
