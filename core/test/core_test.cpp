@@ -12,6 +12,7 @@
  * Usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live|exit ...]   (default: all)
  * It writes only inside the scratch folder.  Exit 0 = every check passed.
  */
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -404,6 +405,38 @@ void test_live() {
         }
     }
     CHECK(want_readings.size() >= 10, "the direct run made %zu readings", want_readings.size());
+
+    {
+        // the silence gap changed during a silence: every Silence still has its Sound, and back
+        auto count = [](const std::vector<bk::LiveEvent> &ev, bk::LiveEvent::Type t) {
+            return (int)std::count_if(ev.begin(), ev.end(), [t](const bk::LiveEvent &e) { return e.type == t; });
+        };
+        const std::vector<float> music = clip(rate, 2.0, 120);
+        const std::vector<float> quiet(chunk, 0.0f);
+        auto feed = [&](bk::LiveAnalyzer &L, const std::vector<float> &v, std::vector<bk::LiveEvent> &ev) {
+            for (size_t at = 0; at + chunk <= v.size(); at += chunk) L.push(v.data() + at, chunk, ev);
+        };
+        std::vector<bk::LiveEvent> ev;
+        bk::LiveAnalyzer up(rate, 3.0);              // raised mid-silence: 3 s -> 10 s at 3.5 s
+        feed(up, music, ev);
+        for (int i = 0; i < 7; i++) up.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 1, "3.5 s of silence at a 3 s gap: %d Silence events", count(ev, bk::LiveEvent::Silence));
+        up.set_gap(10.0);
+        up.push(quiet.data(), chunk, ev);
+        feed(up, music, ev);
+        CHECK(count(ev, bk::LiveEvent::Sound) == 1, "sound after a silence that was announced: %d Sound events", count(ev, bk::LiveEvent::Sound));
+
+        ev.clear();
+        bk::LiveAnalyzer down(rate, 10.0);           // lowered mid-silence: 10 s -> 3 s at 4 s
+        feed(down, music, ev);
+        for (int i = 0; i < 8; i++) down.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 0, "4 s of silence at a 10 s gap was announced");
+        down.set_gap(3.0);
+        down.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 1, "4.5 s of silence after the gap fell to 3 s: %d Silence events", count(ev, bk::LiveEvent::Silence));
+        feed(down, music, ev);
+        CHECK(count(ev, bk::LiveEvent::Sound) == 1, "sound after it: %d Sound events", count(ev, bk::LiveEvent::Sound));
+    }
 
     bk_analyzer_config cfg = {rate, "test.host", "TEST"};
     size_t mark = log_mark();

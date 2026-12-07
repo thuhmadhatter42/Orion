@@ -55,9 +55,9 @@ void LiveAnalyzer::push(const float *chunk, size_t n, std::vector<LiveEvent> &ev
     const double db = level_db(x, n);
     last_db_ = db;
     if (db < kSilenceDb) {
-        const double was = silent_run_;
         silent_run_ += secs;
-        if (was < gap_ && gap_ <= silent_run_) {
+        if (!silenced_ && silent_run_ >= gap_) {     // with a fixed gap: the chunk that crosses it
+            silenced_ = true;
             LiveEvent e;
             e.type = LiveEvent::Silence;
             e.db = np::py_round(db, 1);
@@ -75,7 +75,8 @@ void LiveAnalyzer::push(const float *chunk, size_t n, std::vector<LiveEvent> &ev
         }
         return;
     }
-    if (silent_run_ >= gap_) {
+    if (silenced_) {                                 // every Silence gets its Sound, whatever the gap did since
+        silenced_ = false;
         LiveEvent e;
         e.type = LiveEvent::Sound;
         e.db = np::py_round(db, 1);
