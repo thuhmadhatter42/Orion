@@ -215,6 +215,17 @@ def layer_report(golden_dir, out_prefix, item_id):
     return rep
 
 
+def summarize(parts, n, n_stream, failed):
+    """Pass / total / percent per part.  A part no clip of the run has (a subset with no stream
+    golden) is 0/0 with percent None, never a division by zero after all the work."""
+    summary = {}
+    for p in parts:
+        total = n_stream if p == "stream" else n
+        ok = total - len(failed[p])
+        summary[p] = {"pass": ok, "total": total, "percent": round(100.0 * ok / total, 2) if total else None}
+    return summary
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dump", help="the parity_dump binary")
@@ -332,12 +343,11 @@ def main():
     n = len(by_id)
     n_stream = sum(1 for e in by_id.values() if e["stream"])
     print(f"\nParity, {report['arch']}: {n} clips" + (" (a subset)" if only_ids is not None else f" ({len(manifest['items'])} manifest rows)"))
-    summary = {}
+    summary = summarize(parts, n, n_stream, failed)
     for p in parts:
-        total = n_stream if p == "stream" else n
-        ok = total - len(failed[p])
-        summary[p] = {"pass": ok, "total": total, "percent": round(100.0 * ok / total, 2)}
-        print(f"  {p:6s} {ok}/{total} = {summary[p]['percent']} %")
+        sp = summary[p]
+        print(f"  {p:6s} {sp['pass']}/{sp['total']} = {sp['percent']} %" if sp["total"]
+              else f"  {p:6s} 0/0, not run (no clip in this run has a {p} golden)")
     for p in parts:
         for item_id in failed[p]:
             row = report["items"][item_id]
