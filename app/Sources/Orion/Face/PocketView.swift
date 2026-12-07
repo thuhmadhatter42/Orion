@@ -348,7 +348,8 @@ struct SendDAWCap: View {
     }
 }
 
-/// SEND TO AUTO-TUNE: flashes SENT ✓ (or NO KEY) for a moment after the press.
+/// SEND TO AUTO-TUNE: flashes SENT ✓ (or NOT SENT: no pitch corrector took the key) for a moment after the press.
+/// The cap is only live with a key (state.canAutoTune), so "no key" is never the reason.
 struct AutoTuneCap: View {
     let state: PocketState
     var padding: CGFloat = SSLCapStyle.sidePadding
@@ -358,7 +359,7 @@ struct AutoTuneCap: View {
         ActionCap(title: flash ?? "SEND TO AUTO-TUNE", ready: state.canAutoTune, label: "Send key to Auto-Tune",
                   padding: padding) {
             let ok = send()
-            flash = ok ? "SENT TO AUTO-TUNE ✓" : "AUTO-TUNE: NO KEY"
+            flash = ok ? "SENT TO AUTO-TUNE ✓" : "AUTO-TUNE: NOT SENT"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { flash = nil }
         }
         .helpTip(HelpText.autoTune)
