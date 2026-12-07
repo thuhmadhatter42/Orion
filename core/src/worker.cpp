@@ -75,6 +75,7 @@ void publish(bk_analyzer &a, const bk_snapshot &next) {
     a.seq.fetch_add(1, std::memory_order_acq_rel);          // odd: readers retry
     a.snap = next;
     a.seq.fetch_add(1, std::memory_order_release);
+    a.key.store(next.has_reading ? bk_reading_key(&next.reading) : -2, std::memory_order_release);
 }
 
 void to_public(const LiveReading &r, bk_reading &out) {

@@ -238,6 +238,17 @@ void test_bringup() {
         CHECK(round && bk_key_name(-1) == nullptr && bk_key_name(24) == nullptr && strcmp(bk_key_name(7), "Ebm") == 0,
               "bk_key_name does not invert bk_key_index");
     }
+    {
+        // the key a reading names: its top key, or -1 when it names none
+        bk_reading r{};
+        CHECK(bk_reading_key(nullptr) == -1 && bk_reading_key(&r) == -1, "an empty reading names a key");
+        snprintf(r.keys[0].name, sizeof r.keys[0].name, "Ebm");
+        CHECK(bk_reading_key(&r) == -1, "a 0 %% top key was taken");
+        r.keys[0].percent = 61.0;
+        CHECK(bk_reading_key(&r) == 7, "Ebm at 61 %% gave %d", bk_reading_key(&r));
+        memcpy(r.keys[0].name, "Ebmm", 4);           // not NUL-terminated inside its 4 bytes
+        CHECK(bk_reading_key(&r) == -1, "an unterminated name was read");
+    }
 
     std::vector<float> x = clip(44100, 1.0, 120);
     bk_reading r;
@@ -403,6 +414,7 @@ void test_live() {
     bk_snapshot s;
     bk_analyzer_snapshot(a, &s);
     CHECK(s.has_reading == 0 && s.readings == 0 && s.error == 0, "a fresh analyzer already has a reading");
+    CHECK(bk_analyzer_key(a) == -2, "a fresh analyzer's key is %d, want -2 (no reading)", bk_analyzer_key(a));
 
     // the audio thread: stereo blocks of 512, armed under the tripwire.  Half a second goes in, then
     // the test waits for the worker to have taken it (and made the reading it causes), so the run
@@ -429,6 +441,15 @@ void test_live() {
     CHECK(kept_up, "the worker did not make the readings the chunks call for");
     sleep_ms(100);
     bk_analyzer_snapshot(a, &s);
+    {
+        // the audio thread's key: one lock-free load, the newest reading's top key
+        tw_arm();
+        const int k = bk_analyzer_key(a);
+        tw_disarm();
+        CHECK(tw_mallocs() == 0 && tw_locks() == 0, "bk_analyzer_key allocated %ld / locked %ld times", tw_mallocs(), tw_locks());
+        CHECK(k == bk_key_index(s.reading.keys[0].name) && k >= 0, "bk_analyzer_key %d, snapshot's key %s", k, s.reading.keys[0].name);
+        CHECK(k == bk_reading_key(&s.reading), "bk_analyzer_key %d, bk_reading_key %d", k, bk_reading_key(&s.reading));
+    }
     CHECK(s.readings == want_readings.size(), "worker readings %llu, direct %zu", (unsigned long long)s.readings, want_readings.size());
     CHECK(s.dropped_frames == 0, "dropped %llu frames", (unsigned long long)s.dropped_frames);
     const bk::LiveReading &last = want_readings.back();

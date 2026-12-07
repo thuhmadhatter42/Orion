@@ -6,8 +6,8 @@
  * counter that says "the audio thread is inside", memmove / memset on the host's buffers, and the
  * core's bk_analyzer_push_channels (ring only).  For double buffers it converts into scratch that
  * was allocated at bkp_create.  Nothing else: no lock, no allocation, no log, no system call.
- * The MIDI path (bkp_midi_process) adds: atomics, the core's lock-free snapshot read (under the same
- * "inside" hand-over), and bk_key_index / bk_key_name (a static table).
+ * The MIDI path (bkp_midi_process) adds: atomics and the core's bk_analyzer_key (one atomic load,
+ * under the same "inside" hand-over; never the snapshot, whose reader can wait on the worker).
  */
 #include "bkp.h"
 
@@ -210,8 +210,7 @@ bool name_ok(const char raw[4], char out[4]) {
 // -1.  No allocation, no lock (the audio thread uses it).
 int key_choice(int pin, bool has_reading, const bk_reading &r) {
     if (pin >= 0) return pin;
-    if (!has_reading || r.keys[0].percent <= 0.0 || r.keys[0].name[3] != 0) return -1;
-    return bk_key_index(r.keys[0].name);
+    return has_reading ? bk_reading_key(&r) : -1;
 }
 
 }  // namespace
@@ -295,17 +294,14 @@ void hold_from(bkp_instance *p, const bk_analyzer *a) {
 }
 
 // AUDIO THREAD.  The key in use without the lock: bkp_key_in_use's answer (the pin, else the live
-// reading, else the held one), read through the atomics and the core's lock-free snapshot.
+// reading, else the held one), read through the atomics and bk_analyzer_key (one atomic load in the
+// core; never the snapshot, whose reader retries while the low-priority worker writes).
 int key_now_audio(bkp_instance *p) {
     const int pin = p->pin_idx.load(std::memory_order_relaxed);
     if (pin >= 0) return pin;
     int k = -2;   // -2 = the analyzer has no reading: the held one counts
     p->inside.fetch_add(1, std::memory_order_seq_cst);
-    if (bk_analyzer *a = p->live.load(std::memory_order_seq_cst)) {
-        bk_snapshot s;
-        bk_analyzer_snapshot(a, &s);
-        if (s.has_reading) k = key_choice(-1, true, s.reading);
-    }
+    if (bk_analyzer *a = p->live.load(std::memory_order_seq_cst)) k = bk_analyzer_key(a);
     p->inside.fetch_sub(1, std::memory_order_seq_cst);
     return k == -2 ? p->held_idx.load(std::memory_order_relaxed) : k;
 }

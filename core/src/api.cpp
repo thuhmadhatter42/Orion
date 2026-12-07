@@ -61,6 +61,11 @@ int bk_key_index(const char *name) {
 
 const char *bk_key_name(int index) { return bk::key_name_c(index); }
 
+int bk_reading_key(const bk_reading *r) {
+    if (!r || r->keys[0].percent <= 0.0 || r->keys[0].name[3] != 0) return -1;
+    return bk_key_index(r->keys[0].name);
+}
+
 int bk_ready(void) { return bk::weights_ready() ? 1 : 0; }
 
 void bk_log_set_dir(const char *dir) { bk::log_set_dir(dir); }
@@ -224,6 +229,8 @@ void bk_analyzer_snapshot(const bk_analyzer *a, bk_snapshot *out) {
     }
     out->dropped_frames = a->ring.dropped();
 }
+
+int bk_analyzer_key(const bk_analyzer *a) { return a ? a->key.load(std::memory_order_acquire) : -2; }
 
 int bk_analyzer_set_silence_gap(bk_analyzer *a, double seconds) {
     if (!a || !std::isfinite(seconds) || seconds < 1.0 || seconds > 30.0) {
