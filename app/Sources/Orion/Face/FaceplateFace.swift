@@ -140,7 +140,7 @@ struct FaceplateFace: View {
             // the window keeps its size: HOLD and the reset key stay put, dim until Listen is on
             HStack(spacing: gap) {
                 SourceField(source: state.source, level: state.level, listening: state.listening,
-                            meterGap: 1, action: actions.pickSource)
+                            meterGap: 1, menu: state.surface.sourceIsMenu, action: actions.pickSource)
                 if state.surface.showsListen {
                     HStack(spacing: FaceplateFace.transportGap) {
                         HoldCap(state: state, action: actions.toggleHold).frame(width: 72)

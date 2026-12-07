@@ -833,7 +833,9 @@ struct ChipMenuButton: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous)
-        Button(action: { if enabled { action() } }) {
+        Button(action: {
+            if enabled { action() } else { AppLog.log("face: \(title) pressed while dimmed (nothing to pick from yet); no menu") }
+        }) {
             HStack(spacing: Theme.S.xs) {
                 Text(title).font(Theme.T.caption).tracking(tracked ? Theme.T.captionTracking : 0)
                 Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
@@ -1460,6 +1462,8 @@ struct SourceField: View {
     let listening: Bool
     /// The gap between the meter's segments: the window's narrower field passes 1.
     var meterGap: CGFloat = 2
+    /// Draw the ▾ (FaceSurface.sourceIsMenu): only where the click opens a menu.
+    var menu = true
     let action: () -> Void
     static let segments = 12
 
@@ -1476,8 +1480,10 @@ struct SourceField: View {
                 }
                 Spacer(minLength: Theme.S.s)
                 meter
-                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundColor(palette.a2)
-                    .padding(.leading, Theme.S.s)
+                if menu {
+                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundColor(palette.a2)
+                        .padding(.leading, Theme.S.s)
+                }
             }
             .padding(.horizontal, Theme.S.m)
             .frame(height: Theme.H.lg)

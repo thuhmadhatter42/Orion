@@ -135,9 +135,12 @@ enum PluginFace {
         a.closeDownloadMenu = { m.downloadMenuOpen = false }
         a.openLogin = { m.show("Log in to YouTube from the Beat Key app.", kind: .info) }
         a.newSong = { m.newSong() }
-        a.pickSource = { m.show(FaceTips.source, kind: .info) }
+        a.pickSource = {
+            FaceLog.line(m.token, "face: SOURCE clicked; a plug-in hears its own track (no menu), tip shown")
+            m.show(FaceTips.source, kind: .info)
+        }
         a.manualMenu = {
-            menu(KeyNames.all.map { k in (k, m.state.pin == k, { m.togglePin(k) }) }
+            menu("MANUAL", token: m.token, KeyNames.all.map { k in (k, m.state.pin == k, { m.togglePin(k) }) }
                  + (m.state.pin != nil ? [("Unpin", false, { m.unpin() })] : []))
         }
         a.pinKey = { key, _, _ in m.pin(key) }
@@ -154,7 +157,7 @@ enum PluginFace {
         }
         a.midiDrag = { MidiOut.provider(token: m.token, state: m.state) }
         a.showRecents = {
-            menu(settings.downloads.map { path in
+            menu("RECENT", token: m.token, settings.downloads.map { path in
                 (URL(fileURLWithPath: path).lastPathComponent, false, {
                     let u = URL(fileURLWithPath: path)
                     if FileManager.default.fileExists(atPath: path) { NSWorkspace.shared.activateFileViewerSelecting([u]) }
@@ -181,14 +184,14 @@ enum PluginFace {
         }
         a.setHarmony = { settings.harmony = $0 }
         a.pickMatchKey = {
-            menu(KeyChoice.allKeys.map { k in (k, settings.harmony.matchKey == k, { settings.harmony.matchKey = k }) }
+            menu("MATCH TO", token: m.token, KeyChoice.allKeys.map { k in (k, settings.harmony.matchKey == k, { settings.harmony.matchKey = k }) }
                  + [("None", settings.harmony.matchKey == nil, { settings.harmony.matchKey = nil })])
         }
         a.toggleHelp = { settings.help.toggle() }
         a.toggleAdvanced = { settings.advanced.toggle() }
         a.color = {
             m.colorOpen = true
-            menu(FaceSettings.swatches.map { c in
+            menu("COLOR", token: m.token, FaceSettings.swatches.map { c in
                 (c == .amber ? "Amber" : c.described, settings.accent == c.readable().accent, { settings.set(c) })
             }, swatches: FaceSettings.swatches)
             m.colorOpen = false
@@ -197,9 +200,14 @@ enum PluginFace {
         return a
     }
 
-    /// A pop-up menu at the mouse (a plug-in has no menu bar of its own). Blocks until it closes.
-    static func menu(_ items: [(String, Bool, () -> Void)], swatches: [Accent]? = nil) {
-        guard !items.isEmpty else { NSSound.beep(); return }
+    /// A pop-up menu at the mouse (a plug-in has no menu bar of its own). Blocks until it closes. Logs the
+    /// open (where, in which window) and the close (the pick, or none), so plugin.log shows whether a host
+    /// let the menu up (item 10: MANUAL did not open in Live 10's plug-in window; not reproducible here).
+    static func menu(_ name: String, token: UInt64, _ items: [(String, Bool, () -> Void)], swatches: [Accent]? = nil) {
+        guard !items.isEmpty else {
+            FaceLog.line(token, "face: \(name) menu has nothing to list; beep")
+            NSSound.beep(); return
+        }
         let menu = NSMenu()
         let target = MenuTarget(items.map(\.2))
         for (i, it) in items.enumerated() {
@@ -215,14 +223,19 @@ enum PluginFace {
             }
             menu.addItem(mi)
         }
-        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+        let at = NSEvent.mouseLocation
+        let key = NSApp.keyWindow.map { "\($0.className)" } ?? "none"
+        FaceLog.line(token, "face: \(name) menu up (\(items.count) items) at \(Int(at.x)),\(Int(at.y)); key window \(key), app active \(NSApp.isActive)")
+        let picked = menu.popUp(positioning: nil, at: at, in: nil)
+        FaceLog.line(token, "face: \(name) menu closed: \(picked ? "picked \(target.picked.map { items[$0].0 } ?? "?")" : "nothing picked")")
         withExtendedLifetime(target) {}
     }
 
     private final class MenuTarget: NSObject {
         let actions: [() -> Void]
+        private(set) var picked: Int?
         init(_ a: [() -> Void]) { actions = a }
-        @objc func pick(_ sender: NSMenuItem) { actions[sender.tag]() }
+        @objc func pick(_ sender: NSMenuItem) { picked = sender.tag; actions[sender.tag]() }
     }
 }
 

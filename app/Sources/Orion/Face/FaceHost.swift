@@ -43,6 +43,9 @@ enum FaceSurface: Equatable {
     var showsSettings: Bool { self == .app }
     /// Beat Key Mini is the app's floating pad panel.
     var showsMini: Bool { self == .app }
+    /// SOURCE opens a menu (System Audio, inputs, apps) in the app; a plug-in hears its own track, so
+    /// its SOURCE field draws no ▾ (a chevron that opens nothing read as a broken menu in Live 10).
+    var sourceIsMenu: Bool { self == .app }
 }
 
 /// What the faceplate asks for after a login-fixable error.
