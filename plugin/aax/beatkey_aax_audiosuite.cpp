@@ -76,7 +76,10 @@ public:
 		if (!mOpen || !mInst || !ioWindowSize || *ioWindowSize <= 0) {
 			return AAX_SUCCESS;
 		}
-		bkp_clip_add(mInst, inAudioIns, static_cast<int>(inAudioInCount), static_cast<uint32_t>(*ioWindowSize)); // refusals logged inside
+		if (bkp_clip_add(mInst, inAudioIns, static_cast<int>(inAudioInCount), static_cast<uint32_t>(*ioWindowSize)) < 0) {
+			finish(); // the layer refused the clip (logged inside): bkp_clip_end tells the face why and writes the run's REFUSED line
+			return AAX_SUCCESS;
+		}
 		uint64_t have = 0, want = 0;
 		bkp_clip_progress(mInst, &have, &want);
 		if (want > 0 && have >= want) {

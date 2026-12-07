@@ -71,7 +71,8 @@ protected:
 		if (!c || !mView) {
 			return;
 		}
-		AAX_Point p(static_cast<float>(mView.frame.size.height), static_cast<float>(mView.frame.size.width));
+		AAX_Point p;
+		GetViewSize(&p); // the face's size has one source, bkp_face_size, as GetViewSize and the VST3 view use
 		const AAX_Result r = c->SetViewSize(p);
 		if (r != AAX_SUCCESS) {
 			bk_log("plugin", "AAX face resize to %.0fx%.0f: Pro Tools refused (%d)", p.horz, p.vert, static_cast<int>(r));

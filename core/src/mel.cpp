@@ -67,17 +67,17 @@ struct FilterBank {
 };
 
 const FilterBank &bank() {
-    static const FilterBank b;
+    static const FilterBank &b = *new const FilterBank;   // never freed: see worker.cpp State
     return b;
 }
 
 // Windowing(type = hann, normalized = false), size 1024
 const std::vector<float> &window() {
-    static const std::vector<float> w = [] {
+    static const std::vector<float> &w = *new const std::vector<float>([] {   // never freed: see worker.cpp State
         std::vector<float> v((size_t)kFrame);
         for (int i = 0; i < kFrame; i++) v[(size_t)i] = (float)(0.5 - 0.5 * std::cos((2.0 * M_PI * i) / (kFrame - 1.0)));
         return v;
-    }();
+    }());
     return w;
 }
 

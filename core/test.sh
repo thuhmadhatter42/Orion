@@ -1,6 +1,6 @@
 #!/bin/sh
 # core/test.sh: the core's gate (plan steps 3 and 6).  Needs no audio files and no Python.
-#   sh core/test.sh [ring|log|bringup|file|live ...]      (default: every test)
+#   sh core/test.sh [ring|log|bringup|file|live|exit ...]      (default: every test)
 #
 #  1. core/build.sh: universal objects (arm64 + x86_64, macOS 12.0 minimum, -Wall -Wextra -Werror).
 #  2. The public header compiles as plain C and as C++.
@@ -10,7 +10,7 @@
 #     (`arch -x86_64`: Rosetta on Apple silicon, native on an Intel Mac).  A slice this Mac cannot
 #     run is a FAIL, never a skip.
 # The parity gate is separate (core/parity.sh: it needs the bench audio's PCM).
-# Scratch: core/build.noindex/test.XXXXXX, removed on every way out.  Logs go there, never to
+# Scratch: core/build.noindex/test.XXXXXX, removed when the run passes, kept (and named) when it fails.  Logs go there, never to
 # ~/Library/Logs.  Nothing is installed, signed or launched.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -22,7 +22,10 @@ LSR="$HERE/vendor/libsamplerate-0.2.2"
 WEIGHTS="$HERE/../models/deeptemp-k16-3.bkw"
 [ -f "$WEIGHTS" ] || fail "no weights at $WEIGHTS (core/tools/make_weights.py makes it from the .npz)"
 TMP=$(mktemp -d "$OUT/test.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT INT TERM
+# A run that passed leaves nothing; a run that failed (or was stopped) keeps its scratch, logs included,
+# and says where: the REFUSED / SEND lines that explain a FAIL live only there.
+trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$TMP"; else echo "logs kept in $TMP" >&2; fi' EXIT
+trap 'exit 130' INT TERM
 ARCHS="-arch arm64 -arch x86_64 -mmacosx-version-min=12.0"
 
 echo "== the public header compiles as C and as C++"

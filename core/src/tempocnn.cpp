@@ -46,8 +46,17 @@ struct Tensor {
     std::vector<float> data;
 };
 
-std::mutex g_mu;
-std::unique_ptr<const Weights> g_weights;       // set once, never replaced
+// The loaded weights, process-wide.  Made once on the heap and never destroyed: the analysis worker
+// reads them from its own thread, and exit() runs static destructors while it may still be running.
+struct State {
+    std::mutex mu;
+    std::unique_ptr<const Weights> weights;     // set once, never replaced
+};
+
+State &state() {
+    static State &s = *new State;
+    return s;
+}
 
 const Tensor &need(const std::map<std::string, Tensor> &t, const std::string &name, std::vector<uint32_t> dims) {
     auto it = t.find(name);
@@ -149,9 +158,9 @@ std::unique_ptr<const Weights> build(const std::map<std::string, Tensor> &t) {
 }
 
 const Weights &weights() {
-    std::lock_guard<std::mutex> lock(g_mu);
-    if (!g_weights) throw Error("The analyzer is incomplete: the tempo weights are not loaded");
-    return *g_weights;
+    std::lock_guard<std::mutex> lock(state().mu);
+    if (!state().weights) throw Error("The analyzer is incomplete: the tempo weights are not loaded");
+    return *state().weights;
 }
 
 void sgemm(int m, int n, int k, const float *a, int lda, const float *b, int ldb, float *c, int ldc) {
@@ -248,14 +257,14 @@ int weights_load(const char *path, char *err, size_t err_cap) {
         return BK_ERR_BAD_WEIGHTS;
     }
     {
-        std::lock_guard<std::mutex> lock(g_mu);
-        if (g_weights) return BK_OK;
+        std::lock_guard<std::mutex> lock(state().mu);
+        if (state().weights) return BK_OK;
     }
     try {
         std::unique_ptr<const Weights> w = build(read_bkw(path));
-        std::lock_guard<std::mutex> lock(g_mu);
-        if (!g_weights) {
-            g_weights = std::move(w);
+        std::lock_guard<std::mutex> lock(state().mu);
+        if (!state().weights) {
+            state().weights = std::move(w);
             logf("weights", "tempo weights loaded from %s", path);
         }
         return BK_OK;
@@ -266,8 +275,8 @@ int weights_load(const char *path, char *err, size_t err_cap) {
 }
 
 bool weights_ready() {
-    std::lock_guard<std::mutex> lock(g_mu);
-    return g_weights != nullptr;
+    std::lock_guard<std::mutex> lock(state().mu);
+    return state().weights != nullptr;
 }
 
 Tempo tempo_from_bands(const std::vector<float> &bands, size_t n_frames) {

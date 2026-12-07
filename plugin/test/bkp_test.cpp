@@ -748,6 +748,23 @@ void test_midi() {
     mark = log_mark();
     bkp_destroy(p);
     CHECK(log_has_since(mark, "chord changes sent; route at close: the host takes MIDI"), "no MIDI close line");
+
+    // a whole-clip reading is the held one: the audio thread's chord follows it (set_held is its one writer)
+    bkp_instance *q = make("TEST-MIDI");
+    CHECK(bkp_prepare(q, 48000) == 0 && bkp_midi_enable(q, t, 3, 90) == 0, "clip MIDI instance");
+    bkp_use_clips(q);
+    const double rate = 48000.0;
+    const size_t frames = (size_t)(rate * 20);
+    const std::vector<float> m = clip(rate, 20, 120.0);
+    char err[256] = {0};
+    bk_reading got{};
+    CHECK(bkp_clip_begin(q, rate, frames, err, sizeof err) == 0 && feed_clip(q, {m}, frames) == (long)frames &&
+              bkp_clip_end(q, "AudioSuite Analyze", &got, err, sizeof err) == 0, "clip read refused: %s", err);
+    const int ck = bk_key_index(got.keys[0].name);
+    n = bkp_midi_process(q, 1, ev);
+    CHECK(ck >= 0 && n == 3 && is_chord(ev, n, 0, 0x90, ck, 90), "after a clip read as %s: %d events, sounding %d", got.keys[0].name, n,
+          bkp_midi_sounding(q));
+    bkp_destroy(q);
 }
 
 int main(int argc, char **argv) {

@@ -261,29 +261,17 @@ public:
 		if (CallHostBeatAndTempo(&beat, &tempo) == noErr) {
 			bkp_set_host_tempo(mInst, tempo);
 		}
+		// One float32 buffer per channel: the SDK refuses any other stream format before it is set
+		// (AUBase::ValidFormat: common float32, de-interleaved unless mono), so there is no other layout here.
 		const void* in[kMaxChannels];
 		void* out[kMaxChannels];
 		UInt32 nIn = inBuffer.mNumberBuffers < kMaxChannels ? inBuffer.mNumberBuffers : kMaxChannels;
 		UInt32 nOut = outBuffer.mNumberBuffers < kMaxChannels ? outBuffer.mNumberBuffers : kMaxChannels;
-		bool deinterleaved = true;
 		for (UInt32 c = 0; c < nIn; c++) {
 			in[c] = inBuffer.mBuffers[c].mData;
-			deinterleaved = deinterleaved && inBuffer.mBuffers[c].mNumberChannels == 1;
 		}
 		for (UInt32 c = 0; c < nOut; c++) {
 			out[c] = outBuffer.mBuffers[c].mData;
-			deinterleaved = deinterleaved && outBuffer.mBuffers[c].mNumberChannels == 1;
-		}
-		if (!deinterleaved) {
-			// not the SDK's canonical format: copy what is there, and the analyzer hears nothing
-			for (UInt32 c = 0; c < nOut; c++) {
-				const AudioBuffer& o = outBuffer.mBuffers[c];
-				if (c < nIn && inBuffer.mBuffers[c].mData && o.mData && inBuffer.mBuffers[c].mData != o.mData) {
-					const UInt32 n = inBuffer.mBuffers[c].mDataByteSize < o.mDataByteSize ? inBuffer.mBuffers[c].mDataByteSize : o.mDataByteSize;
-					__builtin_memmove(o.mData, inBuffer.mBuffers[c].mData, n);
-				}
-			}
-			return noErr;
 		}
 		bkp_process(mInst, in, static_cast<int>(nIn), out, static_cast<int>(nOut), inFramesToProcess, 0);
 		return noErr;

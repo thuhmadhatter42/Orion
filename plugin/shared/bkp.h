@@ -1,11 +1,11 @@
 /*
  * bkp.h: the Beat Key plug-in's instance layer (plan step 7, A3 "plugin/shared").
  *
- * One object, bkp_instance, that every format shim (AU, VST3, later AAX) owns exactly one of.  The
+ * One object, bkp_instance, that every format shim (AU, VST3, AAX) owns exactly one of.  The
  * shims know host types and nothing of the core; this layer knows the core (beatkey.h) and no host
  * types.  It owns, and nothing else does:
  *   - bring-up: the weights (bk_load_weights, once per process) and the analyzer for the host's rate
- *   - THE audio function (bkp_process): pass-through copy, then the tap into the core's ring
+ *   - THE audio function (bkp_process): the tap into the core's ring, then the pass-through copy
  *   - bypass and the host-tempo slot (both audio-thread safe atomics)
  *   - the session state blob (pin, x2 / /2, last reading): encode / decode, version, size cap
  *   - the values the two buttons send (key in use, BPM in use) and their log lines
@@ -58,8 +58,8 @@ void bkp_destroy(bkp_instance *p);
  * so far is kept for the face and the state).  0 = ok; else the reason is in bkp_status and the log. */
 int bkp_prepare(bkp_instance *p, double sample_rate);
 
-/* AUDIO THREAD.  THE audio function of every format.  Copies in[c] to out[c] (in place is fine),
- * zeroes outputs that have no input, then (unless bypassed) pushes the inputs into the analyzer.
+/* AUDIO THREAD.  THE audio function of every format.  First (unless bypassed) pushes the inputs into
+ * the analyzer, then copies in[c] to out[c] (in place is fine) and zeroes outputs that have no input.
  * f64 = 1: the buffers are double (VST3 kSample64), else float.  Never fails, never waits. */
 void bkp_process(bkp_instance *p, const void *const *in, int n_in, void *const *out, int n_out,
                  uint32_t frames, int f64);

@@ -7,9 +7,12 @@
  *   live       the worker: the snapshot equals what LiveAnalyzer says for the same chunks, the
  *              audio-thread path under the tripwire, new song, overflow, garbage samples,
  *              create / destroy in any order
- * Usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live ...]   (default: all)
+ *   exit       a process that exit()s with analyzers still open and the worker busy (an app quit
+ *              while Listening, a host quitting with a plug-in open) ends cleanly, not in an abort
+ * Usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live|exit ...]   (default: all)
  * It writes only inside the scratch folder.  Exit 0 = every check passed.
  */
+#include <algorithm>
 #include <atomic>
 #include <cmath>
 #include <cstdio>
@@ -19,9 +22,14 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <mach/machine.h>
+#include <spawn.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+extern char **environ;
 
 #include "../include/beatkey.h"
 #include "../src/live.h"
@@ -235,6 +243,17 @@ void test_bringup() {
         CHECK(round && bk_key_name(-1) == nullptr && bk_key_name(24) == nullptr && strcmp(bk_key_name(7), "Ebm") == 0,
               "bk_key_name does not invert bk_key_index");
     }
+    {
+        // the key a reading names: its top key, or -1 when it names none
+        bk_reading r{};
+        CHECK(bk_reading_key(nullptr) == -1 && bk_reading_key(&r) == -1, "an empty reading names a key");
+        snprintf(r.keys[0].name, sizeof r.keys[0].name, "Ebm");
+        CHECK(bk_reading_key(&r) == -1, "a 0 %% top key was taken");
+        r.keys[0].percent = 61.0;
+        CHECK(bk_reading_key(&r) == 7, "Ebm at 61 %% gave %d", bk_reading_key(&r));
+        memcpy(r.keys[0].name, "Ebmm", 4);           // not NUL-terminated inside its 4 bytes
+        CHECK(bk_reading_key(&r) == -1, "an unterminated name was read");
+    }
 
     std::vector<float> x = clip(44100, 1.0, 120);
     bk_reading r;
@@ -391,6 +410,38 @@ void test_live() {
     }
     CHECK(want_readings.size() >= 10, "the direct run made %zu readings", want_readings.size());
 
+    {
+        // the silence gap changed during a silence: every Silence still has its Sound, and back
+        auto count = [](const std::vector<bk::LiveEvent> &ev, bk::LiveEvent::Type t) {
+            return (int)std::count_if(ev.begin(), ev.end(), [t](const bk::LiveEvent &e) { return e.type == t; });
+        };
+        const std::vector<float> music = clip(rate, 2.0, 120);
+        const std::vector<float> quiet(chunk, 0.0f);
+        auto feed = [&](bk::LiveAnalyzer &L, const std::vector<float> &v, std::vector<bk::LiveEvent> &ev) {
+            for (size_t at = 0; at + chunk <= v.size(); at += chunk) L.push(v.data() + at, chunk, ev);
+        };
+        std::vector<bk::LiveEvent> ev;
+        bk::LiveAnalyzer up(rate, 3.0);              // raised mid-silence: 3 s -> 10 s at 3.5 s
+        feed(up, music, ev);
+        for (int i = 0; i < 7; i++) up.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 1, "3.5 s of silence at a 3 s gap: %d Silence events", count(ev, bk::LiveEvent::Silence));
+        up.set_gap(10.0);
+        up.push(quiet.data(), chunk, ev);
+        feed(up, music, ev);
+        CHECK(count(ev, bk::LiveEvent::Sound) == 1, "sound after a silence that was announced: %d Sound events", count(ev, bk::LiveEvent::Sound));
+
+        ev.clear();
+        bk::LiveAnalyzer down(rate, 10.0);           // lowered mid-silence: 10 s -> 3 s at 4 s
+        feed(down, music, ev);
+        for (int i = 0; i < 8; i++) down.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 0, "4 s of silence at a 10 s gap was announced");
+        down.set_gap(3.0);
+        down.push(quiet.data(), chunk, ev);
+        CHECK(count(ev, bk::LiveEvent::Silence) == 1, "4.5 s of silence after the gap fell to 3 s: %d Silence events", count(ev, bk::LiveEvent::Silence));
+        feed(down, music, ev);
+        CHECK(count(ev, bk::LiveEvent::Sound) == 1, "sound after it: %d Sound events", count(ev, bk::LiveEvent::Sound));
+    }
+
     bk_analyzer_config cfg = {rate, "test.host", "TEST"};
     size_t mark = log_mark();
     bk_analyzer *a = bk_analyzer_create(&cfg, err, sizeof err);
@@ -400,6 +451,7 @@ void test_live() {
     bk_snapshot s;
     bk_analyzer_snapshot(a, &s);
     CHECK(s.has_reading == 0 && s.readings == 0 && s.error == 0, "a fresh analyzer already has a reading");
+    CHECK(bk_analyzer_key(a) == -2, "a fresh analyzer's key is %d, want -2 (no reading)", bk_analyzer_key(a));
 
     // the audio thread: stereo blocks of 512, armed under the tripwire.  Half a second goes in, then
     // the test waits for the worker to have taken it (and made the reading it causes), so the run
@@ -426,6 +478,15 @@ void test_live() {
     CHECK(kept_up, "the worker did not make the readings the chunks call for");
     sleep_ms(100);
     bk_analyzer_snapshot(a, &s);
+    {
+        // the audio thread's key: one lock-free load, the newest reading's top key
+        tw_arm();
+        const int k = bk_analyzer_key(a);
+        tw_disarm();
+        CHECK(tw_mallocs() == 0 && tw_locks() == 0, "bk_analyzer_key allocated %ld / locked %ld times", tw_mallocs(), tw_locks());
+        CHECK(k == bk_key_index(s.reading.keys[0].name) && k >= 0, "bk_analyzer_key %d, snapshot's key %s", k, s.reading.keys[0].name);
+        CHECK(k == bk_reading_key(&s.reading), "bk_analyzer_key %d, bk_reading_key %d", k, bk_reading_key(&s.reading));
+    }
     CHECK(s.readings == want_readings.size(), "worker readings %llu, direct %zu", (unsigned long long)s.readings, want_readings.size());
     CHECK(s.dropped_frames == 0, "dropped %llu frames", (unsigned long long)s.dropped_frames);
     const bk::LiveReading &last = want_readings.back();
@@ -556,16 +617,72 @@ void test_live() {
     CHECK(bk_analyzer_create(nullptr, err, sizeof err) == nullptr, "NULL config accepted");
 }
 
+// ------------------------------------------------------------------ exit
+// exit() runs every static destructor while the worker thread is still running.  Nothing the
+// worker or the log touches may be torn down by it: a joinable std::thread destroyed by exit()
+// aborts, and a worker locking a destroyed mutex aborts.  Each round starts a fresh copy of this
+// program (posix_spawn, never fork: a forked child of a process that has used os_log or threads
+// may not use them) that opens analyzers, keeps the worker busy, and exit(0)s mid-work; it must
+// end with status 0.
+std::string g_self;
+
+// The child: `core_test <weights> <scratch> __exit_child <round>`.
+int exit_child(int round) {
+    char err[256];
+    if (bk_load_weights(g_weights.c_str(), err, sizeof err) != BK_OK) return 3;
+    const std::vector<float> x = clip(48000, 12.0, 120);
+    bk_analyzer_config cfg = {48000, "test.host", "EXIT"};
+    bk_analyzer *a = bk_analyzer_create(&cfg, err, sizeof err);
+    bk_analyzer *b = bk_analyzer_create(&cfg, err, sizeof err);
+    if (!a || !b) return 4;
+    bk_analyzer_push(a, x.data(), x.size());
+    bk_analyzer_push(b, x.data(), x.size());
+    sleep_ms(round * 15);                      // exit at different points of the worker's work
+    exit(0);                                   // no destroy: the quit path never ran it
+}
+
+void test_exit() {
+    printf("== exit with the worker running\n");
+    int clean = 0;
+    const int rounds = 8;
+    for (int round = 0; round < rounds; round++) {
+        const std::string r = std::to_string(round);
+        const char *args[] = {g_self.c_str(), g_weights.c_str(), g_scratch.c_str(), "__exit_child", r.c_str(), nullptr};
+        pid_t pid = 0;
+        // the child runs the slice this run tests (a plain spawn of the universal binary picks the native one)
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+#if defined(__x86_64__)
+        cpu_type_t cpu = CPU_TYPE_X86_64;
+#else
+        cpu_type_t cpu = CPU_TYPE_ARM64;
+#endif
+        size_t set = 0;
+        posix_spawnattr_setbinpref_np(&attr, 1, &cpu, &set);
+        const int rc = posix_spawn(&pid, g_self.c_str(), nullptr, &attr, const_cast<char *const *>(args), environ);
+        posix_spawnattr_destroy(&attr);
+        int status = 0;
+        CHECK(rc == 0 && waitpid(pid, &status, 0) == pid, "spawn/wait failed in round %d (%d)", round, rc);
+        const bool ok = rc == 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        CHECK(ok, "round %d: the child ended with %s %d", round, WIFSIGNALED(status) ? "signal" : "status",
+              WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status));
+        clean += ok;
+    }
+    printf("  %d of %d exits clean\n", clean, rounds);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live ...]\n");
+        fprintf(stderr, "usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live|exit ...]\n");
         return 2;
     }
     g_weights = argv[1];
     g_scratch = argv[2];
+    g_self = argv[0];
     bk_log_set_dir((g_scratch + "/logs").c_str());
+    if (argc == 5 && std::string(argv[3]) == "__exit_child") return exit_child(atoi(argv[4]));
     std::vector<std::string> want(argv + 3, argv + argc);
     auto on = [&](const char *name) {
         if (want.empty()) return true;
@@ -578,6 +695,7 @@ int main(int argc, char **argv) {
     if (on("bringup")) test_bringup();      // must run before anything loads the weights
     if (on("file")) test_file();
     if (on("live")) test_live();
+    if (on("exit")) test_exit();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

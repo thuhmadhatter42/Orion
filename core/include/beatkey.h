@@ -2,8 +2,8 @@
  * beatkey.h: the Beat Key analysis core, C API (bk_*).
  *
  * What the core is: key + BPM from mono audio, the same answers the Python analyzer (bpm.py) gives.
- * It knows no host types and has no UI.  The plug-in shims (AU, VST3, AAX) and, later, the app call
- * this header and nothing else.  C++17 inside; nothing C++ crosses this boundary and no call throws.
+ * It knows no host types and has no UI.  The plug-in shims (AU, VST3, AAX) and the app call this
+ * header and nothing else.  C++17 inside; nothing C++ crosses this boundary and no call throws.
  *
  * Three ways in:
  *   bk_analyze_buffer   a whole clip at once (AudioSuite, a dropped file): bpm.py's analyze_full.
@@ -19,6 +19,7 @@
  * Threads:
  *   bk_analyzer_push / bk_analyzer_push_channels   the AUDIO thread.  No allocation, no lock, no
  *       log, no system call.  A full ring drops the audio and counts it; it never waits.
+ *   bk_analyzer_key, bk_reading_key, bk_key_index, bk_key_name   the AUDIO thread too (no wait).
  *   everything else                                 any non-audio thread.
  */
 #ifndef BEATKEY_H
@@ -42,7 +43,7 @@ enum {
     BK_ERR_INTERNAL = 4      /* an analysis step failed; the reason is in the log and in `err` */
 };
 
-/* The repo's VERSION, compiled in by core/build.sh ("0.1.77"). */
+/* The repo's VERSION file, compiled in by core/build.sh. */
 const char *bk_version(void);
 
 /* ---- bring-up ---- */
@@ -94,6 +95,10 @@ int bk_key_index(const char *name);
 /* The other way: index 0..23 to its name (a static string), NULL out of range.  No allocation, no
  * lock: any thread, the AUDIO thread included (bk_key_index too, from this version on). */
 const char *bk_key_name(int index);
+/* The key a reading names: index 0..23 of its top key, or -1 when it names none (NULL, a top key at
+ * 0 %, a name that is not one of the 24).  The ONE rule for "which key is this reading"; any thread,
+ * the AUDIO thread included. */
+int bk_reading_key(const bk_reading *r);
 
 /* ---- a whole clip (bpm.py analyze_full, without the decoding) ---- */
 
@@ -159,8 +164,15 @@ size_t bk_analyzer_push(bk_analyzer *a, const float *mono, size_t frames);
  * analyzer's MonoMixer).  channels: 1..64 pointers to `frames` samples each. */
 size_t bk_analyzer_push_channels(bk_analyzer *a, const float *const *channels, int n_channels, size_t frames);
 
-/* The newest snapshot.  Lock-free for the reader; safe from the UI thread at any rate. */
+/* The newest snapshot.  Lock-free for the reader; safe from the UI thread at any rate.  NOT for the
+ * audio thread: the reader retries while the worker is mid-write, and the worker runs at a low
+ * priority, so a starved worker would hold the audio thread up.  The audio thread has
+ * bk_analyzer_key. */
 void bk_analyzer_snapshot(const bk_analyzer *a, bk_snapshot *out);
+/* AUDIO THREAD (any thread).  The newest reading's key, bk_reading_key of it: 0..23, -1 = the reading
+ * names no key, -2 = no reading yet.  One atomic load: never waits, never locks, never allocates.
+ * The worker stores it right after it publishes the snapshot that holds the reading. */
+int bk_analyzer_key(const bk_analyzer *a);
 /* Seconds under -50 dB that mean a new song (bpm.py --gap): 1..30.  Default 3, what the goldens
  * were made with; the app's Listen setting changes it, the plug-ins leave it.  Any non-audio thread;
  * it takes effect from the next half-second the worker reads.  BK_ERR_BAD_ARG outside 1..30. */

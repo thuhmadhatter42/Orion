@@ -7,7 +7,8 @@ import Foundation
 //   SEND BPM:       the plug-in asks the Beat Key app, the app's Send to DAW drivers set the tempo,
 //                   the app answers, the face reads the session tempo back as the proof.
 //                   Contract: BeatKeyShared/PluginSend.swift, docs/protocol-beatkey-broadcast.md.
-// Every outcome is one log line (bkp_log_send) and one short line on the face. Never silent.
+// Every outcome is one log line (bkp_log_send) and one short line on the face. Never silent. A SEND BPM
+// that fails also writes its one beatkey.log line (PluginErrorLog, app-listener), as DOWNLOAD does.
 
 /// What a send ends with, for the face: one short line, a longer detail (tooltip + log), an optional link.
 struct SendResult: Equatable {
@@ -247,6 +248,9 @@ final class BPMSend {
         observers = []
         let before = hostTempoBefore.map { " (session was \(PluginSend.bpmText($0)))" } ?? ""
         FaceLog.send(token, what: "BPM", value: bpmText, ok: r.ok, outcome: r.detail + before)
+        if !r.ok {   // a failed hand-off to the app: its one beatkey.log line, what the app's REPORT sends
+            PluginErrorLog.write(.appListener, "SEND BPM \(bpmText) failed: \(r.detail)\(before)", host: env.host().name)
+        }
         done(r)
         BPMSend.running[ObjectIdentifier(self)] = nil
     }

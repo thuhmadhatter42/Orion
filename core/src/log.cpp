@@ -19,21 +19,31 @@ namespace {
 const size_t kDefaultRoll = 1048576;
 const char *const kFile = "plugin.log";
 
-std::mutex g_mu;
-std::string g_dir;                 // explicit override
-size_t g_roll = kDefaultRoll;
-bool g_warned_unwritable = false;  // once per distinct failure (reset when the folder changes)
-bk_log_sink g_sink = nullptr;      // set: lines go there instead of the file
-void *g_sink_ctx = nullptr;
+// The log's process-wide state, made once on the heap and never destroyed: the analysis worker
+// (worker.cpp) logs from its own thread, and exit() runs static destructors while it may still be
+// running.  A mutex or string torn down under it would abort the process on quit.
+struct State {
+    std::mutex mu;
+    std::string dir;                    // explicit override
+    size_t roll = kDefaultRoll;
+    bool warned_unwritable = false;     // once per distinct failure (reset when the folder changes)
+    bk_log_sink sink = nullptr;         // set: lines go there instead of the file
+    void *sink_ctx = nullptr;
+};
+
+State &state() {
+    static State &s = *new State;
+    return s;
+}
 
 os_log_t os() {
     static os_log_t l = os_log_create("com.jshriver.orion", "core");
     return l;
 }
 
-// caller holds g_mu
+// caller holds state().mu
 bool resolve_dir(std::string &out) {
-    if (!g_dir.empty()) { out = g_dir; return true; }
+    if (!state().dir.empty()) { out = state().dir; return true; }
     const char *env = getenv("BEATKEY_LOG_DIR");
     if (env && env[0]) { out = env; return true; }
     struct passwd *pw = getpwuid(getuid());
@@ -57,24 +67,24 @@ bool mkdirs(const std::string &path) {
 }  // namespace
 
 void log_set_dir(const char *dir) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_dir = dir ? dir : "";
-    g_warned_unwritable = false;
+    std::lock_guard<std::mutex> lock(state().mu);
+    state().dir = dir ? dir : "";
+    state().warned_unwritable = false;
 }
 
 void log_set_sink(bk_log_sink sink, void *ctx) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_sink = sink;
-    g_sink_ctx = ctx;
+    std::lock_guard<std::mutex> lock(state().mu);
+    state().sink = sink;
+    state().sink_ctx = ctx;
 }
 
 void log_set_roll_bytes(size_t bytes) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_roll = bytes ? bytes : kDefaultRoll;
+    std::lock_guard<std::mutex> lock(state().mu);
+    state().roll = bytes ? bytes : kDefaultRoll;
 }
 
 std::string log_path() {
-    std::lock_guard<std::mutex> lock(g_mu);
+    std::lock_guard<std::mutex> lock(state().mu);
     std::string dir;
     if (!resolve_dir(dir)) return "";
     return dir + "/" + kFile;
@@ -99,35 +109,35 @@ void logv(const char *area, const char *fmt, va_list ap) {
     bk_log_sink sink;
     void *ctx;
     {
-        std::lock_guard<std::mutex> lock(g_mu);
-        sink = g_sink;
-        ctx = g_sink_ctx;
+        std::lock_guard<std::mutex> lock(state().mu);
+        sink = state().sink;
+        ctx = state().sink_ctx;
     }
     if (sink) {
         sink((area && area[0]) ? area : "-", msg, ctx);
         return;
     }
 
-    std::lock_guard<std::mutex> lock(g_mu);
+    std::lock_guard<std::mutex> lock(state().mu);
     std::string dir;
     if (!resolve_dir(dir)) {
-        if (!g_warned_unwritable) {
-            g_warned_unwritable = true;
+        if (!state().warned_unwritable) {
+            state().warned_unwritable = true;
             os_log_error(os(), "log file unavailable: no log folder (no home directory)");
         }
         return;
     }
     const std::string path = dir + "/" + kFile, old = path + ".1";
     struct stat st;
-    if (stat(path.c_str(), &st) == 0 && (size_t)st.st_size >= g_roll) {
+    if (stat(path.c_str(), &st) == 0 && (size_t)st.st_size >= state().roll) {
         if (rename(path.c_str(), old.c_str()) != 0)
             os_log_error(os(), "log roll failed: rename %{public}s: %{public}s", path.c_str(), strerror(errno));
     }
     int fd = open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0 && errno == ENOENT && mkdirs(dir)) fd = open(path.c_str(), O_WRONLY | O_APPEND | O_CREAT, 0644);
     if (fd < 0) {
-        if (!g_warned_unwritable) {
-            g_warned_unwritable = true;
+        if (!state().warned_unwritable) {
+            state().warned_unwritable = true;
             os_log_error(os(), "log file unavailable: %{public}s (%{public}s)", strerror(errno), path.c_str());
         }
         return;

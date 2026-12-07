@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <pthread.h>
 #include <thread>
@@ -55,15 +56,27 @@ namespace bk {
 
 namespace {
 
-std::mutex g_mu;                                   // guards the list and the thread handle
-std::vector<std::shared_ptr<bk_analyzer>> g_list;
-std::thread g_thread;                              // the running worker, if any
-std::shared_ptr<std::atomic<bool>> g_stop;         // that worker's own stop flag (set under g_mu)
+// The worker's process-wide state.  It is made once on the heap and never destroyed: exit() (an app
+// quitting while Listening, a host quitting with an instance open) runs static destructors while the
+// worker may still be running, and a joinable std::thread or a mutex torn down under it aborts the
+// process.  Nothing here is ever freed, so exit() has nothing of ours to tear down.
+struct State {
+    std::mutex mu;                                 // guards the list and the thread handle
+    std::vector<std::shared_ptr<bk_analyzer>> list;
+    std::thread thread;                            // the running worker, if any
+    std::shared_ptr<std::atomic<bool>> stop;       // that worker's own stop flag (set under mu)
+};
+
+State &state() {
+    static State &s = *new State;
+    return s;
+}
 
 void publish(bk_analyzer &a, const bk_snapshot &next) {
     a.seq.fetch_add(1, std::memory_order_acq_rel);          // odd: readers retry
     a.snap = next;
     a.seq.fetch_add(1, std::memory_order_release);
+    a.key.store(next.has_reading ? bk_reading_key(&next.reading) : -2, std::memory_order_release);
 }
 
 void to_public(const LiveReading &r, bk_reading &out) {
@@ -202,13 +215,15 @@ bool serve(bk_analyzer &a) {
 
 void run(std::shared_ptr<std::atomic<bool>> stop) {
     pthread_setname_np("Beat Key analysis");
-    pthread_set_qos_class_self_np(BK_WORKER_QOS, 0);
+    if (const int rc = pthread_set_qos_class_self_np(BK_WORKER_QOS, 0))
+        logf("live", "the analysis thread could not take its low priority (QoS class %d): %s; it runs at the default class",
+             (int)BK_WORKER_QOS, strerror(rc));
     for (;;) {
         std::vector<std::shared_ptr<bk_analyzer>> list;
         {
-            std::lock_guard<std::mutex> lock(g_mu);
-            if (stop->load()) return;              // set under g_mu: this worker never sees a later list
-            list = g_list;
+            std::lock_guard<std::mutex> lock(state().mu);
+            if (stop->load()) return;              // set under mu: this worker never sees a later list
+            list = state().list;
         }
         bool worked = false;
         for (const auto &a : list) worked = serve(*a) || worked;
@@ -219,28 +234,30 @@ void run(std::shared_ptr<std::atomic<bool>> stop) {
 }  // namespace
 
 void worker_add(const std::shared_ptr<bk_analyzer> &a) {
-    std::lock_guard<std::mutex> lock(g_mu);
-    g_list.push_back(a);
-    if (g_thread.joinable()) return;
+    State &s = state();
+    std::lock_guard<std::mutex> lock(s.mu);
+    s.list.push_back(a);
+    if (s.thread.joinable()) return;
     try {
-        g_stop = std::make_shared<std::atomic<bool>>(false);
-        g_thread = std::thread(run, g_stop);
+        s.stop = std::make_shared<std::atomic<bool>>(false);
+        s.thread = std::thread(run, s.stop);
     } catch (const std::exception &e) {
-        g_list.pop_back();
+        s.list.pop_back();
         throw Error(std::string("the analysis thread could not start: ") + e.what());
     }
 }
 
 void worker_remove(bk_analyzer *a) {
+    State &s = state();
     std::thread last;
     {
-        std::lock_guard<std::mutex> lock(g_mu);
-        g_list.erase(std::remove_if(g_list.begin(), g_list.end(),
+        std::lock_guard<std::mutex> lock(s.mu);
+        s.list.erase(std::remove_if(s.list.begin(), s.list.end(),
                                     [a](const std::shared_ptr<bk_analyzer> &p) { return p.get() == a; }),
-                     g_list.end());
-        if (g_list.empty() && g_thread.joinable()) {
-            g_stop->store(true);
-            last = std::move(g_thread);            // a later worker_add starts a fresh worker
+                     s.list.end());
+        if (s.list.empty() && s.thread.joinable()) {
+            s.stop->store(true);
+            last = std::move(s.thread);            // a later worker_add starts a fresh worker
         }
     }
     if (last.joinable()) last.join();              // no thread of ours outlives the last instance

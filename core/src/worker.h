@@ -7,8 +7,10 @@
  *                 ours outlives the plug-in's instances.  Every 20 ms it takes each whole 0.5 s
  *                 chunk out of each ring (what `bpm.py --stream` feeds LiveAnalyzer) and publishes
  *                 what the chunk caused.  Audio waits in the ring and nowhere else.
- *   snapshot      a seqlock: the worker is the only writer, readers never block and never lock.
- * Threads: push = audio thread (ring only).  snapshot = any thread.  create / destroy / new_song =
+ *   snapshot      a seqlock: the worker is the only writer, readers never lock (they retry while
+ *                 a write is in progress, so the audio thread never reads it).
+ *   key           the snapshot's key in one atomic, for the audio thread (never retries).
+ * Threads: push, key = audio thread.  snapshot = any non-audio thread.  create / destroy / new_song =
  * any non-audio thread.  Nothing here logs or allocates on the audio thread.
  */
 #ifndef BK_WORKER_H
@@ -39,6 +41,8 @@ struct bk_analyzer {
     // the snapshot (seqlock: odd = being written)
     mutable std::atomic<uint64_t> seq{0};
     bk_snapshot snap{};
+    // the audio thread's own copy of the snapshot's key (bk_analyzer_key): -2 until the first reading
+    std::atomic<int> key{-2};
 
     // worker-only state
     bk::LiveAnalyzer live;

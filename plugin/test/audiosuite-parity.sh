@@ -9,7 +9,7 @@
 # layer in 4096-frame windows of de-interleaved channels the way the AAX host processor does (clip_parity), and hold
 # the reading against the app's frozen answer for that file (core/test/golden/files/<id>.json) with plan A5's
 # rules: same top-3 key names and percentages, same whole BPM, refined BPM within 0.01, tuning within 0.5 cent.
-# Arm64 slice (the core's own parity gate covers both slices).  Scratch in plugin/build.noindex, removed on exit.
+# Arm64 slice (the core's own parity gate covers both slices).  Scratch in plugin/build.noindex, removed on a pass, kept (and named) on a fail.
 set -e
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
@@ -21,7 +21,10 @@ sh "$ROOT/core/build.sh" >/dev/null
 VERSION=$(tr -d ' \n' < "$ROOT/VERSION")
 mkdir -p "$HERE/build.noindex"
 TMP=$(mktemp -d "$HERE/build.noindex/asparity.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT INT TERM
+# A run that passed leaves nothing; a run that failed (or was stopped) keeps its scratch, logs included,
+# and says where: the REFUSED / SEND lines that explain a FAIL live only there.
+trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$TMP"; else echo "logs kept in $TMP" >&2; fi' EXIT
+trap 'exit 130' INT TERM
 clang++ -arch arm64 -mmacosx-version-min=12.0 -std=c++17 -Wall -Wextra -Werror -O2 -I"$ROOT/core/include" \
   "-DBKP_VERSION=\"$VERSION\"" "$HERE/shared/bkp.cpp" "$HERE/test/clip_parity.cpp" "$ROOT/core/build.noindex/libbeatkey.a" \
   -framework Accelerate -framework CoreFoundation -o "$TMP/clip_parity" || fail "clip_parity did not build"

@@ -117,7 +117,7 @@ void BoundaryDetector::frames(const float *x, size_t len) {
 // frame is frame t0 since the reset (absolute time, so phases of different windows compare).
 void BoundaryDetector::phasors(const std::vector<double> &o, size_t from, size_t count, long t0,
                                std::vector<double> &coherence, std::vector<std::complex<double>> &z) const {
-    static const PhasorTable table(f_);
+    static const PhasorTable &table = *new const PhasorTable(f_);   // never freed: see worker.cpp State
     const double *seg = o.data() + from;
     const double mean = np::pairwise_sum(seg, count) / (double)count;
     const double norm = std::max(np::pairwise_sum(seg, count), 1e-9);

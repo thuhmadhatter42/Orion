@@ -13,7 +13,8 @@
 # Contents/Resources.  Universal arm64 + x86_64, macOS 12.0 minimum, -Wall -Wextra -Werror on our code.
 # Signs with Developer ID (hardened runtime + timestamp), verifies, then runs plugin/smoke.sh.
 # Never notarizes, never installs (plugin/validate.sh installs for the validator gate), never writes
-# outside plugin/build.noindex and core/build.noindex.  Every refusal prints a reason and exits non-zero.
+# outside plugin/build.noindex and core/build.noindex, except its own log (app/build/plugin-build-<version>.log).
+# Every refusal prints a reason and exits non-zero.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
 ROOT=$(cd "$HERE/.." && pwd)
@@ -24,6 +25,21 @@ refuse() { echo "plugin/build.sh: REFUSED: $*" >&2; exit 1; }
 [ -f "$ROOT/VERSION" ] || refuse "VERSION not found at $ROOT/VERSION"
 VERSION=$(tr -d ' \n' < "$ROOT/VERSION")
 case "$VERSION" in [0-9]*.[0-9]*.[0-9]*) ;; *) refuse "VERSION '$VERSION' is not major.minor.patch" ;; esac
+
+# The run's own log, beside the app's build logs: app/build/plugin-build-<version>.log (house rule: a build's
+# output lands where someone reads it, also when this script is run alone).  The script runs itself again
+# with its output going to the terminal and the log; BKP_BUILD_LOG says the second run is that one.
+if [ -z "${BKP_BUILD_LOG:-}" ]; then
+  mkdir -p "$ROOT/app/build" || refuse "cannot make $ROOT/app/build for the build log"
+  BKP_BUILD_LOG="$ROOT/app/build/plugin-build-$VERSION.log"
+  ST="$ROOT/app/build/plugin-build-$VERSION.status"
+  echo "plugin/build.sh: log $BKP_BUILD_LOG"
+  { BKP_BUILD_LOG="$BKP_BUILD_LOG" sh "$HERE/build.sh" "$@" 2>&1; echo $? > "$ST"; } | tee "$BKP_BUILD_LOG"
+  rc=$(cat "$ST" 2>/dev/null || echo 1)
+  rm -f "$ST"
+  [ "$rc" = 0 ] || echo "plugin/build.sh: FAILED (exit $rc); log $BKP_BUILD_LOG" >&2
+  exit "$rc"
+fi
 OLDIFS=$IFS; IFS=.; set -- $VERSION; IFS=$OLDIFS
 [ "$1" -le 255 ] && [ "$2" -le 255 ] && [ "$3" -le 255 ] || refuse "VERSION $VERSION does not fit the AU version integer (each part 0-255); raise the middle number (J decides when)"
 AUVERSION=$(( ($1 << 16) | ($2 << 8) | $3 ))
