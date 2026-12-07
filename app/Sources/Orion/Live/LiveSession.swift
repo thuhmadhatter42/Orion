@@ -306,8 +306,12 @@ final class LiveSettings: ObservableObject {
             }
         }
         source = s
+        // One rule for the gap: the picker's values. Anything else saved is refused, not clamped.
         let g = defaults.object(forKey: LiveSettings.gapKey) as? Double
-        gap = g.map { min(max($0, 1), 30) } ?? LiveSettings.defaultGap
+        if let g, !LiveSettings.gaps.contains(g) {
+            AppLog.log("listen: saved gap \(g.formatted()) s is not one of \(LiveSettings.gaps.map { $0.formatted() }) s; using \(LiveSettings.defaultGap.formatted()) s")
+        }
+        gap = g.flatMap { LiveSettings.gaps.contains($0) ? $0 : nil } ?? LiveSettings.defaultGap
     }
 
     /// "System Audio", "MacBook Pro Microphone", "Scarlett 4i4 · Ch 3".

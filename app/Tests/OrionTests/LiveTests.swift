@@ -140,6 +140,22 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(LiveSettings(defaults: defaults()).gap, 3)
     }
 
+    /// One rule for the gap (11-10 1-core #9): a saved value the picker does not offer is refused and
+    /// logged, never clamped into a value nobody chose.
+    func testASavedGapThePickerDoesNotOfferIsRefusedAndLogged() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let d = defaults()
+        d.set(25.0, forKey: LiveSettings.gapKey)
+        XCTAssertEqual(LiveSettings(defaults: d).gap, LiveSettings.defaultGap)
+        XCTAssertTrue(lines.contains { $0.contains("gap 25") && $0.contains("not one of") }, lines.joined(separator: "\n"))
+        for g in LiveSettings.gaps {
+            d.set(g, forKey: LiveSettings.gapKey)
+            XCTAssertEqual(LiveSettings(defaults: d).gap, g)
+        }
+    }
+
     func testSourceNames() {
         let s = LiveSettings(defaults: defaults(), systemAvailable: true)
         let devs = [InputDevice(id: 7, uid: "u1", name: "Scarlett 4i4", channels: 4)]
