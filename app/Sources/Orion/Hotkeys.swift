@@ -185,11 +185,16 @@ final class HotkeyCenter {
 
     /// Registers every shortcut in `store` (unregistering the old ones first).
     func apply(_ store: ShortcutStore) {
-        installHandler()
+        let handled = installHandler()
         unregisterAll()
         failed = []
         for a in HotkeyAction.allCases {
             guard let s = store.shortcut(a) else { continue }
+            guard handled else {   // a key registered with no handler never fires: say so, not "registered"
+                failed.insert(a)
+                AppLog.log("hotkey \(a.rawValue) \(s.display): FAILED (no hot-key handler)")
+                continue
+            }
             var ref: EventHotKeyRef?
             let id = EventHotKeyID(signature: HotkeyCenter.signature, id: a.hotKeyID)
             let st = RegisterEventHotKey(s.keyCode, s.modifiers, id, GetApplicationEventTarget(), 0, &ref)
@@ -214,10 +219,11 @@ final class HotkeyCenter {
         if let go = actions[a] { go() } else { NSSound.beep() }
     }
 
-    private func installHandler() {
-        guard handler == nil else { return }
+    /// False = the system would not take the handler (logged): no global key can fire.
+    private func installHandler() -> Bool {
+        guard handler == nil else { return true }
         var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
-        InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
+        let st = InstallEventHandler(GetApplicationEventTarget(), { _, event, _ in
             var id = EventHotKeyID()
             let st = GetEventParameter(event, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID),
                                        nil, MemoryLayout<EventHotKeyID>.size, nil, &id)
@@ -225,5 +231,11 @@ final class HotkeyCenter {
             DispatchQueue.main.async { MainActor.assumeIsolated { HotkeyCenter.shared.fire(id.id) } }
             return noErr
         }, 1, &spec, nil, &handler)
+        guard st == noErr, handler != nil else {
+            AppLog.log("ERROR hotkeys: InstallEventHandler failed (OSStatus \(st)); global shortcuts cannot fire")
+            handler = nil
+            return false
+        }
+        return true
     }
 }
