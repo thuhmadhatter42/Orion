@@ -36,15 +36,14 @@ release must carry an `appcast.xml`, or update checks fail with a 404.
      with the pkg as its enclosure, the tag `Beat-Key-<ver>` and the GitHub release do not exist yet, Sofia reachable and not
      already holding `Beat-Key-<ver>.pkg`;
    - publish: tag, push `main` and the tag, the pkg to Sofia
-     `~/fourletterrecords/beat-key-releases/` (never overwrites), `beat-key-latest.json` =
+     `~/dev/fourletterrecords/beat-key-releases/` (never overwrites), `beat-key-latest.json` =
      `{"version": "<ver>"}`, and last the GitHub release with the pkg and
      `appcast.xml` (the step every installed Beat Key sees). No restart of anything;
-   - final check: `https://fourletterrecords.com/account/download/beat-key` answers 303 and
-     `beat-key-latest.json` on Sofia names `<ver>`. Only then it prints `PUBLISHED <ver>`; any
-     failure prints which public steps already happened.
+   - final check: `https://fourletterrecords.com/account/download/beat-key` answers 303,
+     `beat-key-latest.json` on Sofia names `<ver>`, and the Sparkle feed (`SUFeedURL` in `app/Info.plist`)
+     names `<ver>` with the release's pkg as its enclosure, which answers 200. Only then it prints
+     `PUBLISHED <ver>`; any failure prints which public steps already happened.
    Auto mode may block public pushes; then J runs it: `! bash ~/dev/beatkey/tools/publish.sh`.
-4. After it: `curl -sIL https://github.com/thuhmadhatter42/Orion/releases/latest/download/appcast.xml`
-   ends in `200` and the file names `<ver>`.
 
 ## The pkg installer
 
@@ -52,8 +51,8 @@ release must carry an `appcast.xml`, or update checks fail with a 404.
 plist that sets `BundleIsRelocatable = false`, so it always installs `/Applications/Beat Key.app`;
 `productbuild` signs it). The installer's `installation-check` (Installer JS
 `system.applications.fromIdentifier('com.jshriver.orion')`, plus a scan of `system.applications.all()`
-for an `Orion.app` / `Beat Key.app` bundle path) shows "Beat Key is open. Quit Beat Key, then click
-Continue." while Beat Key runs. `postinstall` opens Beat Key as the logged-in console user. Both log
+for an `Orion.app` / `Beat Key.app` bundle path) stops with "Beat Key is open. Quit Beat Key (Beat Key menu >
+Quit), then open this installer again." while Beat Key runs. `postinstall` opens Beat Key as the logged-in console user. Both log
 to `/var/log/install.log` (lines `JS: Beat Key check:` and `Beat Key postinstall:`).
 An update is this same pkg, run ONCE, with one administrator password prompt: the appcast enclosure is the bare pkg, and
 Sparkle (2.10.1, `Autoupdate/SUGuidedPackageInstaller.m`) runs `installer -pkg <pkg> -target /` as root after it has quit
