@@ -225,7 +225,10 @@ void bk_analyzer_snapshot(const bk_analyzer *a, bk_snapshot *out) {
         const uint64_t before = a->seq.load(std::memory_order_acquire);
         if (before & 1) continue;          // the worker is mid-write (a few dozen nanoseconds)
         memcpy(out, &a->snap, sizeof *out);
-        if (a->seq.load(std::memory_order_acquire) == before) break;
+        // the copy's loads must complete before the re-check: an acquire LOAD only orders what
+        // comes after it, so without this fence a copy torn by a write could pass the check
+        std::atomic_thread_fence(std::memory_order_acquire);
+        if (a->seq.load(std::memory_order_relaxed) == before) break;
     }
     out->dropped_frames = a->ring.dropped();
 }
