@@ -254,9 +254,9 @@ public:
 	{
 #if BKP_MIDI
 		if (type == kEvent && dir == kOutput && index == 0) {
-			if (mEventOut.exchange(state ? 1 : 0) != (state ? 1 : 0)) {
-				bkp_log(mInst, "VST3 MIDI output bus %s by the host", state ? "activated" : "deactivated");
-			}
+			// every call is logged, not only a change: plugin.log is the proof of what the host did (mEventOut)
+			mEventOut.store(state ? 1 : 0);
+			bkp_log(mInst, "VST3 MIDI output bus active=%d by the host", state ? 1 : 0);
 			return kResultOk;
 		}
 #else
@@ -398,7 +398,13 @@ private:
 	IComponentHandler* mHandler = nullptr;
 	SpeakerArrangement mArrangement = SpeakerArr::kStereo;
 #if BKP_MIDI
-	std::atomic<int> mEventOut{ 1 }; // the event output bus (kDefaultActive until the host says otherwise)
+	// The event output bus starts ACTIVE, deliberately (plugin F8, decided 2026-12-06 after a Studio E host check).
+	// The VST3 header says buses start inactive (ivstcomponent.h: "By default a bus is inactive"; kDefaultActive
+	// only asks the host to call activateBus), but a host that never calls activateBus would then get no MIDI at
+	// all.  Starting at 1 never silences MIDI whether or not the host activates the bus; an explicit
+	// activateBus(false) still turns it off, and notes are only written when the host also gives a non-null
+	// data.outputEvents.  activateBus logs every call, so plugin.log shows what each host did.
+	std::atomic<int> mEventOut{ 1 };
 #endif
 };
 

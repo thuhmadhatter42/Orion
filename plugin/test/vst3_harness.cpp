@@ -60,6 +60,28 @@ int g_failed = 0, g_checks = 0;
 		}                                                            \
 	} while (0)
 
+#if BKP_MIDI
+// How many lines of plugin.log contain `needle` (the core's log file, inside BEATKEY_LOG_DIR).
+int log_count(const char* needle)
+{
+	char buf[1024];
+	FILE* f = fopen(bk_log_path(buf, sizeof buf), "r");
+	if (!f) {
+		return -1;
+	}
+	int n = 0;
+	char line[2048];
+	while (fgets(line, sizeof line, f)) {
+		if (strstr(line, needle)) {
+			n++;
+		}
+	}
+	fclose(f);
+	return n;
+}
+
+#endif
+
 // A plain memory IBStream.
 class Mem final : public IBStream {
 public:
@@ -181,7 +203,12 @@ int main(int argc, char** argv)
 	CHECK(comp->getBusInfo(kEvent, kOutput, 0, eb) == kResultOk && eb.mediaType == kEvent && eb.channelCount == 1 &&
 			(eb.flags & BusInfo::kDefaultActive), "event output bus info");
 	CHECK(comp->getBusInfo(kEvent, kOutput, 1, eb) == kInvalidArgument, "a second event bus");
+	// plugin F8: the bus starts active, and EVERY activateBus is logged (not only a change), so plugin.log proves
+	// what the host did; here the bus is already 1 when the host activates it
+	const int onBefore = log_count("VST3 MIDI output bus active=1 by the host");
 	CHECK(comp->activateBus(kEvent, kOutput, 0, true) == kResultOk, "activate the event bus");
+	CHECK(log_count("VST3 MIDI output bus active=1 by the host") == onBefore + 1, "activate(true) on an active bus wrote no line (%d before, %d after)",
+		onBefore, log_count("VST3 MIDI output bus active=1 by the host"));
 	// the face's table: what the notes must be (the app's Harmony, through bkp_face_midi_chords)
 	uint8_t table[BKP_MIDI_KEYS][BKP_MIDI_NOTES] = {};
 	int vel = 0;
