@@ -220,6 +220,21 @@ final class DropQueueTests: XCTestCase {
         XCTAssertEqual(got, ["a.wav", "b.wav"], "the second open must not replace the first")
     }
 
+    /// Files held during launch that the window then refuses are logged and beeped, never dropped silently.
+    func testARefusedLaunchFlushIsLogged() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("orion-wait-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var lines: [String] = []
+        defer { try? fm.removeItem(at: dir); Intake.handler = nil; AppLog.sink = nil }
+        fm.createFile(atPath: dir.appendingPathComponent("a.wav").path, contents: Data([0]))
+        Intake.handler = nil
+        _ = Intake.receive([dir.appendingPathComponent("a.wav")], via: "open with")
+        AppLog.sink = { lines.append($0) }
+        Intake.handler = { _ in false }
+        XCTAssertTrue(lines.contains { $0.contains("ERROR") && $0.contains("held") && $0.contains("1 file") }, lines.joined(separator: "\n"))
+    }
+
     /// The only `onDrop(of:` in the app is Intake's one modifier; every surface calls that.
     func testOnlyIntakeDeclaresADropTarget() throws {
         let en = try XCTUnwrap(FileManager.default.enumerator(at: sourcesRoot, includingPropertiesForKeys: nil))

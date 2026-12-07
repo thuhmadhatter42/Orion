@@ -10,7 +10,14 @@ import UniformTypeIdentifiers
 /// arrive while the app is still launching wait for the handler.
 enum Intake {
     static var handler: (([URL]) -> Bool)? {
-        didSet { if let go = handler, !waiting.isEmpty { let w = waiting; waiting = []; _ = go(w) } }
+        didSet {
+            guard let go = handler, !waiting.isEmpty else { return }
+            let w = waiting; waiting = []
+            if !go(w) {
+                AppLog.log("ERROR intake: the window refused \(w.count) file(s) held during launch (beep)")
+                NSSound.beep()
+            }
+        }
     }
     private static var waiting: [URL] = []
 
