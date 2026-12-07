@@ -130,11 +130,18 @@ enum ChordClip {
     /// could not be written.
     static func write(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?, key: String?,
                       in dir: URL = ChordClip.directory) -> URL? {
+        store(chord, voicing: voicing, bars: bars, bpm: bpm, key: key, in: dir)?.url
+    }
+
+    /// The one writer: builds the bytes once, writes them, and returns the file with the same bytes.
+    private static func store(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?, key: String?,
+                              in dir: URL) -> (url: URL, bytes: Data)? {
         let url = dir.appendingPathComponent(fileName(chord, voicing: voicing, bars: bars, bpm: bpm))
+        let bytes = data(chord, voicing: voicing, bars: bars, bpm: bpm, key: key)
         do {
             try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
-            try data(chord, voicing: voicing, bars: bars, bpm: bpm, key: key).write(to: url, options: .atomic)
-            return url
+            try bytes.write(to: url, options: .atomic)
+            return (url, bytes)
         } catch {
             AppLog.log("chord clip: could not write \(url.lastPathComponent): \(error.localizedDescription)")
             return nil
@@ -159,10 +166,9 @@ enum ChordClip {
     /// it on the clipboard. False (and a log line) when either step fails.
     static func copy(_ chord: Chord, voicing: Voicing, bars: Int, key: String?,
                      in dir: URL = ChordClip.directory, on pasteboard: NSPasteboard = .general) -> Bool {
-        guard let url = write(chord, voicing: voicing, bars: bars, bpm: nil, key: key, in: dir),
-              let bytes = try? Data(contentsOf: url) else { return false }
-        guard put(bytes, file: url, on: pasteboard) else {
-            AppLog.log("chord clip: could not put \(url.lastPathComponent) on the clipboard")
+        guard let clip = store(chord, voicing: voicing, bars: bars, bpm: nil, key: key, in: dir) else { return false }
+        guard put(clip.bytes, file: clip.url, on: pasteboard) else {
+            AppLog.log("chord clip: could not put \(clip.url.lastPathComponent) on the clipboard")
             return false
         }
         return true
