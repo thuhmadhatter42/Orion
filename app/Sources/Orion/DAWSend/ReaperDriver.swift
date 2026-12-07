@@ -28,7 +28,7 @@ struct ReaperDriver: DAWDriver {
     }
 
     func send(_ p: SendPayload) throws -> String {
-        guard let bpm = p.bpm else { return "No tempo to send (REAPER has no project key)." }
+        guard let bpm = p.bpm else { throw DAWError("No tempo to send, and REAPER has no project key: nothing sent.") }
         let r = try ask(["cmd": "set", "bpm": String(format: "%.4f", bpm)])
         guard r["ok"] == "1" else { throw DAWError(r["error"] ?? "REAPER said no.") }
         let got = Double(r["bpm"] ?? "") ?? 0

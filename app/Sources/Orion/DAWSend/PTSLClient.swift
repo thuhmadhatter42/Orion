@@ -207,7 +207,8 @@ final class PTSLClient {
         let ok = withUnsafePointer(to: &addr) {
             $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { connect(fd, $0, socklen_t(MemoryLayout<sockaddr_in>.size)) }
         }
-        guard ok == 0 else { close(fd); throw Failure.notRunning }
+        guard ok == 0 else { throw Failure.notRunning }   // deinit closes fd (a class init that throws after
+                                                          // its properties are set runs deinit: no second close here)
         var tv = timeval(tv_sec: Int(timeout), tv_usec: 0)
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, socklen_t(MemoryLayout<timeval>.size))
         var one: Int32 = 1
@@ -215,7 +216,8 @@ final class PTSLClient {
         try write(H2.preface + H2.frame(H2.Kind.settings.rawValue))
     }
 
-    deinit { close(fd) }
+    /// The one close of the socket, also when init throws (fd < 0: socket() itself failed).
+    deinit { if fd >= 0 { close(fd) } }
 
     /// CId_RegisterConnection: every later call carries the session id it returns.
     func register(company: String = "Four Letter Records", app: String = "Beat Key") throws {

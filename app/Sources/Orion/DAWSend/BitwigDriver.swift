@@ -16,7 +16,7 @@ struct BitwigDriver: DAWDriver {
     static func setMessage(_ bpm: Double) -> OSC.Message { OSC.Message("/beatkey/set", [.float(Float(bpm))]) }
 
     func send(_ p: SendPayload) throws -> String {
-        guard let bpm = p.bpm else { return "No tempo to send (Bitwig has no project key)." }
+        guard let bpm = p.bpm else { throw DAWError("No tempo to send, and Bitwig has no project key: nothing sent.") }
         let r: OSC.Message
         do { r = try UDP.request(BitwigDriver.setMessage(bpm), port: port, replyPort: replyPort, timeout: 1.5) }
         catch UDP.Failure.noReply { throw setupStep() }
