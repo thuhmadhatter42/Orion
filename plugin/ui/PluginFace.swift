@@ -107,7 +107,7 @@ enum PluginFace {
         p.url = m.url
         p.busy = m.downloading
         p.clipboardLink = m.clipboardLink
-        let host = m.bpmEnv.host().name
+        let host = m.appEnv.host().name
         p.daw = host.isEmpty ? nil : host
         p.recents = settings.downloads.map { path in
             let u = URL(fileURLWithPath: path)

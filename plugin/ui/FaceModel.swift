@@ -26,7 +26,7 @@ final class FaceModel: ObservableObject {
     private var timer: Timer?
     private var lineExpiry: Timer?
     /// Tests swap these (plugin/test/face_test.swift).
-    var bpmEnv: BPMSend.Env = .live
+    var appEnv: AppHandoff.Env = .live
     var autoTuneURL: URL = AutoTuneSend.handoffURL
 
     init(token: UInt64) {
@@ -68,7 +68,7 @@ final class FaceModel: ObservableObject {
 
     /// The host: Pro Tools imports (the menu); any other host saves and shows the file in Finder.
     var hostIsProTools: Bool {
-        let h = bpmEnv.host()
+        let h = appEnv.host()
         return PluginDownload.isProTools(bundleID: h.bundleID, name: h.name)
     }
 
@@ -94,7 +94,7 @@ final class FaceModel: ObservableObject {
         if let p = placement { settings.recordPlacement(p) }
         downloading = true
         let token = self.token
-        DownloadSend(token: token, url: link, placement: placement, env: bpmEnv,
+        DownloadSend(token: token, url: link, placement: placement, env: appEnv,
                      progress: { [weak self] p in self?.show(p, kind: .info, hold: 60) },
                      done: { [weak self] r in
                          guard let self else { return }
@@ -151,7 +151,7 @@ final class FaceModel: ObservableObject {
         sendingBPM = true
         let token = self.token
         let send = BPMSend(token: token, bpm: bpm,
-                           hostTempo: { FaceState.read(token).hostTempo }, env: bpmEnv,
+                           hostTempo: { FaceState.read(token).hostTempo }, env: appEnv,
                            progress: { [weak self] p in self?.show(p, kind: .info, hold: 30) },
                            done: { [weak self] r in
                                self?.sendingBPM = false

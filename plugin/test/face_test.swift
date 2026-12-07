@@ -226,8 +226,8 @@ struct FaceTest {
             var onSend: ((PluginSend.Request) -> Void)?
             var handlers: [Notification.Name: [([AnyHashable: Any]?) -> Void]] = [:]
             var launched = false
-            var env: BPMSend.Env {
-                var e = BPMSend.Env.live
+            var env: AppHandoff.Env {
+                var e = AppHandoff.Env.live
                 e.appURL = { self.installed ? URL(fileURLWithPath: "/Applications/Beat Key.app") : nil }
                 e.appRunning = { self.running }
                 e.launch = { _, done in self.launched = true; self.running = true; DispatchQueue.main.async { done(nil) } }
@@ -258,7 +258,7 @@ struct FaceTest {
             }
         }
         func runSend(_ app: FakeApp) -> FaceLine? {
-            face.model.bpmEnv = app.env
+            face.model.appEnv = app.env
             face.model.sendBPM()
             spin(4) { !face.model.sendingBPM }
             return face.model.line
@@ -330,7 +330,7 @@ struct FaceTest {
                                     PluginDownload.Reply(requestID: r.requestID, final: true, ok: true,
                                                          message: "In Pro Tools: Beat (140 BPM, Cm).", path: "/tmp/Beat (140 BPM, Cm).wav",
                                                          imported: true, bpm: "140.00", key: "Cm")] }
-        face.model.bpmEnv = pt.env
+        face.model.appEnv = pt.env
         face.model.url = link
         face.model.downloadPressed()
         spin(0.2)
@@ -355,7 +355,7 @@ struct FaceTest {
         // not installed: one line on the face, one beatkey.log line tagged plugin + the host, source app-listener
         let before = errLog().count, niPlugin = logText(logDir)
         let ni = FakeApp(); ni.installed = false; ni.hostName = "Pro Tools"; ni.hostID = "com.avid.ProTools"
-        face.model.bpmEnv = ni.env
+        face.model.appEnv = ni.env
         face.model.url = link
         face.model.startDownload(nil)
         spin(2) { !face.model.downloading }
@@ -378,11 +378,29 @@ struct FaceTest {
         let lv = FakeApp()
         lv.downloadAnswer = { r in [PluginDownload.Reply(requestID: r.requestID, final: true, ok: true, message: "Saved: Beat.wav (shown in Finder).",
                                                          path: "/tmp/Beat.wav")] }
-        face.model.bpmEnv = lv.env
+        face.model.appEnv = lv.env
         face.model.url = link
         face.model.downloadPressed()
         spin(3) { !face.model.downloading && !lv.downloadsSeen.isEmpty }
         check(!face.model.downloadMenuOpen && lv.downloadsSeen.first?.placement == nil, "Live: no menu, save only")
+        // plugin F5: DOWNLOAD and SEND BPM share one hand-off (AppHandoff): the same launch-then-ping and the same
+        // sandbox refusal, whichever button pressed it
+        let off = FakeApp(); off.running = false
+        off.downloadAnswer = { r in [PluginDownload.Reply(requestID: r.requestID, final: true, ok: true, message: "Saved: Beat.wav (shown in Finder).",
+                                                          path: "/tmp/Beat.wav")] }
+        var offDone: PluginDownload.Reply?
+        DownloadSend(token: token, url: link, placement: nil, env: off.env, progress: { _ in }, done: { offDone = $0 }).start()
+        spin(3) { offDone != nil }
+        check(off.launched && offDone?.ok == true && off.downloadsSeen.count == 1, "DOWNLOAD: the app is opened, then the link goes out once")
+        let boxed = FakeApp()
+        var boxedEnv = boxed.env
+        boxedEnv.sandboxed = { true }
+        var boxedDown: PluginDownload.Reply?, boxedBPM: SendResult?
+        DownloadSend(token: token, url: link, placement: nil, env: boxedEnv, progress: { _ in }, done: { boxedDown = $0 }).start()
+        BPMSend(token: token, bpm: 120, hostTempo: { nil }, env: boxedEnv, progress: { _ in }, done: { boxedBPM = $0 }).start()
+        check(boxedDown?.ok == false && boxedDown?.message == "Sandboxed host: DOWNLOAD can't reach the Beat Key app.", "sandboxed DOWNLOAD: \(boxedDown?.message ?? "nil")")
+        check(boxedBPM?.ok == false && boxedBPM?.line == "Sandboxed host: SEND BPM can't reach the Beat Key app.", "sandboxed SEND BPM: \(boxedBPM?.line ?? "nil")")
+        check(boxed.downloadsSeen.isEmpty && !boxed.launched, "a sandboxed host sends nothing and opens nothing")
         // a face that cannot load: one line
         let before3 = errLog().count
         check(bkp_view_create(0) == nil, "no token: no face")
