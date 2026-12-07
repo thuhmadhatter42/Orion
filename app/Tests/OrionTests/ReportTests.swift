@@ -100,10 +100,32 @@ final class ReportTests: XCTestCase {
         sheet.finish(toDesktop: true)
         XCTAssertEqual(center.draft, "words", "a failed delivery loses nothing")
         XCTAssertTrue(center.showing)
-        HouseReport.deliver = { _, _, l, _ in .composed(logs: l.count) }
-        sheet.finish(toDesktop: false)
+        HouseReport.deliver = { _, _, l, _ in .savedToDesktop(folder: URL(fileURLWithPath: "/tmp/x"), problems: 0) }
+        sheet.finish(toDesktop: true)
         XCTAssertEqual(center.draft, "")
         XCTAssertFalse(center.showing)
+    }
+
+    /// Mail's compose sheet answers later: the draft stays until Mail says it took the report, and a refusal is
+    /// logged and keeps the words (the draft used to be cleared on an unknown outcome).
+    func testComposeKeepsTheDraftUntilMailTakesIt() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let center = ReportCenter()
+        center.open()
+        center.draft = "words"
+        HouseReport.deliver = { _, _, l, _ in .composed(logs: l.count) }
+        ReportSheet(center: center).finish(toDesktop: false)
+        XCTAssertFalse(center.showing)
+        XCTAssertEqual(center.draft, "words", "nothing is known yet")
+        let mail = NSSharingService(named: .composeEmail)!
+        let watch = ReportMailWatch(center: center)
+        watch.sharingService(mail, didFailToShareItems: [], error: NSError(domain: "Mail", code: 7, userInfo: [NSLocalizedDescriptionKey: "no account"]))
+        XCTAssertEqual(center.draft, "words")
+        XCTAssertTrue(lines.contains { $0.contains("ERROR") && $0.contains("no account") }, lines.joined(separator: "\n"))
+        watch.sharingService(mail, didShareItems: [])
+        XCTAssertEqual(center.draft, "")
     }
 
     /// Lay the view out in an off-screen hosting view (no window): its body really runs.

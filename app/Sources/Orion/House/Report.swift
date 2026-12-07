@@ -131,6 +131,9 @@ enum HouseReport {
         if let service = NSSharingService(named: .composeEmail), service.canPerform(withItems: items) {
             service.recipients = [House.reportTo]
             service.subject = subject
+            let watch = ReportMailWatch(center: .shared)
+            ReportMailWatch.current = watch        // the service holds its delegate weakly
+            service.delegate = watch
             service.perform(withItems: items)
             return .composed(logs: logs.count)
         }
@@ -139,9 +142,40 @@ enum HouseReport {
         c.scheme = "mailto"; c.path = House.reportTo
         c.queryItems = [URLQueryItem(name: "subject", value: subject),
                         URLQueryItem(name: "body", value: "Please attach the folder \"\(folder.lastPathComponent)\" from your Desktop.")]
-        if let url = c.url { NSWorkspace.shared.open(url) }
-        else { AppLog.shared.error("report", "could not build the mailto: link for \(House.reportTo)") }
+        guard let url = c.url else {
+            AppLog.shared.error("report", "could not build the mailto: link for \(House.reportTo)")
+            return .failed("no Mail on this Mac and the mail link could not be made; the report folder is on the Desktop")
+        }
+        guard NSWorkspace.shared.open(url) else {
+            AppLog.shared.error("report", "no app opened the mailto: link for \(House.reportTo)")
+            return .failed("no mail app opened; the report folder is on the Desktop")
+        }
         return .fallbackFolder(folder: folder)
+    }
+}
+
+/// Mail's compose sheet answers after `perform`: the draft is cleared only when Mail took the report, and a
+/// refusal is logged and the draft is kept for the next Send.
+@MainActor
+final class ReportMailWatch: NSObject, NSSharingServiceDelegate {
+    /// The one in flight (NSSharingService.delegate is weak).
+    static var current: ReportMailWatch?
+    private let center: ReportCenter
+    init(center: ReportCenter) { self.center = center }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didShareItems items: [Any]) {
+        MainActor.assumeIsolated {
+            AppLog.shared.info("report", "Mail took the report")
+            center.draft = ""
+            if ReportMailWatch.current === self { ReportMailWatch.current = nil }
+        }
+    }
+
+    nonisolated func sharingService(_ sharingService: NSSharingService, didFailToShareItems items: [Any], error: Error) {
+        MainActor.assumeIsolated {
+            AppLog.shared.error("report", "Mail did not take the report: \(error.localizedDescription); the draft is kept")
+            if ReportMailWatch.current === self { ReportMailWatch.current = nil }
+        }
     }
 }
 
@@ -190,8 +224,11 @@ struct ReportSheet: View {
 
     func finish(toDesktop: Bool) {
         let outcome = HouseReport.send(text: center.draft, toDesktop: toDesktop, extra: extra())
-        if case .failed = outcome { return }          // the sheet stays with the words in it; the log says why
-        center.draft = ""
+        switch outcome {
+        case .failed: return                          // the sheet stays with the words in it; the log says why
+        case .composed: break                         // Mail answers later: ReportMailWatch clears the draft
+        case .savedToDesktop, .fallbackFolder: center.draft = ""
+        }
         center.showing = false
     }
 }
