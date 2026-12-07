@@ -7,11 +7,20 @@
 # Signing is inside-out and never --deep: runtime.sh signs every Mach-O of the tool runtime
 # (yt-dlp and deno with their own entitlements), then the app itself is signed. --deep is for verify only.
 # Nothing is written into the bundle after it is signed.
+# Log: every run is appended with timestamps to app/build/build-<VERSION>.log; a failure prints the stage it stopped in.
 set -euo pipefail
 APP="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 ROOT="$(cd "$APP/.." && pwd)"
 B="$APP/build"
 VER="$(tr -d '[:space:]' < "$ROOT/VERSION")"
+# Every run is appended with timestamps to app/build/build-<VER>.log; a failure names the stage it stopped in.
+mkdir -p "$B"
+BUILD_LOG="$B/build-$VER.log"
+exec 3>&1
+exec > >(while IFS= read -r l; do printf '%s %s\n' "$(date '+%F %T')" "$l" >>"$BUILD_LOG"; printf '%s\n' "$l" >&3; done) 2>&1
+STAGE=checks
+stage() { STAGE="$*"; echo "== $*"; }
+trap 'rc=$?; [ "$rc" -eq 0 ] || echo "build.sh: FAILED (exit $rc) during: $STAGE (log $BUILD_LOG)"' EXIT
 IDENTITY="${SIGN_IDENTITY:-Developer ID Application: J Shriver (9WTFGV63S2)}"
 PROFILE="${NOTARY_PROFILE:-artemis-notary}"
 NOTARIZE=1
@@ -40,18 +49,18 @@ for f in "$APP/icon/Orion.icns" "$APP/icon/Assets.xcassets/AppIcon.appiconset/Co
 done
 echo "== $APP_NAME $VER"
 
-echo "== analysis core (core/build.sh: libbeatkey.a, what the app links)"
+stage "analysis core (core/build.sh: libbeatkey.a, what the app links)"
 sh "$ROOT/core/build.sh"
 [ -f "$ROOT/models/deeptemp-k16-3.bkw" ] || { echo "no core weights at models/deeptemp-k16-3.bkw"; exit 1; }
 
-echo "== swift build (universal)"
+stage "swift build (universal)"
 (cd "$APP" && swift build -c release --arch arm64 --arch x86_64)
 PROD="$(cd "$APP" && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)"
 [ -x "$PROD/Orion" ] || { echo "no binary at $PROD/Orion"; exit 1; }
 ARCHS="$(lipo -archs "$PROD/Orion")"
 case "$ARCHS" in *arm64*x86_64*|*x86_64*arm64*) ;; *) echo "binary is not universal: $ARCHS"; exit 1 ;; esac
 
-echo "== runtime"
+stage "runtime"
 # The tools (ffmpeg, ffprobe, yt-dlp, deno; no Python since plug-in plan step 19) are rebuilt when what they are made from
 # changes, not merely when its folder is missing: the stamp is a hash of vendor/ and runtime.sh.
 RUNTIME_HASH="$(cd "$ROOT" && git ls-files -z vendor app/runtime.sh | xargs -0 shasum -a 256 | shasum -a 256 | cut -d' ' -f1)"
@@ -64,7 +73,7 @@ fi
 [ ! -e "$B/runtime/arm64/python" ] && [ ! -e "$B/runtime/x86_64/python" ] || { echo "a Python is left in the runtime"; exit 1; }
 "$APP/runtime.sh" sign
 
-echo "== plug-ins (AU, VST3, AAX: built and signed by plugin/build.sh, packed by app/pkg/plugin-pkgs.sh)"
+stage "plug-ins (AU, VST3, AAX: built and signed by plugin/build.sh, packed by app/pkg/plugin-pkgs.sh)"
 # They are choices inside this one installer (distribution.xml ticks each on an update only when it is already installed).
 # BEATKEY_PLUGINS_PREBUILT=1 skips plugin/build.sh and packs what is already in plugin/build.noindex.
 export PKG_SIGN_IDENTITY="$PKG_IDENTITY" BEATKEY_VERSION="$VER" BEATKEY_PKG_LOG="$B/plugin-pkgs.log"
@@ -72,7 +81,7 @@ mkdir -p "$B"; : > "$BEATKEY_PKG_LOG"
 [ "${BEATKEY_PLUGINS_PREBUILT:-0}" = 1 ] || sh "$ROOT/plugin/build.sh"
 "$APP/pkg/plugin-pkgs.sh" build "$B/plugin-pkgs" || { echo "the plug-in packages were refused (reason above, log $BEATKEY_PKG_LOG)"; exit 1; }
 
-echo "== assemble $OUTAPP"
+stage "assemble $OUTAPP"
 rm -rf "$OUTAPP"
 mkdir -p "$OUTAPP/Contents/MacOS" "$OUTAPP/Contents/Resources"
 cp "$PROD/Orion" "$OUTAPP/Contents/MacOS/Orion"
@@ -127,7 +136,7 @@ xattr -cr "$OUTAPP"
 # all before the app is signed. Beat Key is not sandboxed, so the XPC services are removed
 # (same page, "Removing XPC Services"), and the headers/modules are build-time only. The binary
 # finds the framework via @executable_path/../Frameworks (Package.swift linkerSettings).
-echo "== sparkle"
+stage "sparkle"
 SPK="$OUTAPP/Contents/Frameworks/Sparkle.framework"
 [ -d "$PROD/Sparkle.framework" ] || { echo "no Sparkle.framework in $PROD"; exit 1; }
 mkdir -p "$OUTAPP/Contents/Frameworks"
@@ -145,7 +154,7 @@ grep -q '@executable_path/../Frameworks' <<<"$RPATHS" \
   || { echo "Orion has no @executable_path/../Frameworks rpath"; exit 1; }
 # ---- END sparkle ----
 
-echo "== sign app"
+stage "sign app"
 codesign --force --options runtime --timestamp --entitlements "$APP/entitlements-app.plist" \
   --sign "$IDENTITY" "$OUTAPP"
 codesign --verify --deep --strict --verbose=2 "$OUTAPP"
@@ -169,7 +178,7 @@ for a in arm64 x86_64; do
   done
 done
 
-echo "== spotlight metadata"
+stage "spotlight metadata"
 bplist_hex() {  # $1 = an XML plist body (<string>/<array>); prints it as binary-plist hex
   local f; f="$(mktemp)"
   printf '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0">%s</plist>' "$1" > "$f"
@@ -180,7 +189,7 @@ xattr -wx com.apple.metadata:kMDItemFinderComment "$(bplist_hex "<string>$FINDER
 xattr -wx com.apple.metadata:kMDItemKeywords "$(bplist_hex "<array>$kw</array>")" "$OUTAPP"
 codesign --verify --deep --strict "$OUTAPP" || { echo "metadata xattrs broke the signature"; exit 1; }
 
-echo "== pkg"
+stage "pkg"
 # Installs to /Applications/Beat Key.app and nowhere else: BundleIsRelocatable=false, or Installer
 # "upgrades" a copy it finds elsewhere (app/build/Beat Key.app, a DMG volume) instead.
 # distribution.xml's installation-check stops the installer while Beat Key is running (Sparkle quits it first);
@@ -219,7 +228,7 @@ echo "pkg: $PKG ($(du -h "$PKG" | cut -f1))"
 
 notarize_and_staple() {   # $1 = the pkg: notarize with $PROFILE, then staple
   local F="$1" OUTJ ID STATUS
-  echo "== notarize $(basename "$F") (profile $PROFILE)"
+  stage "notarize $(basename "$F") (profile $PROFILE)"
   OUTJ="$B/notary-$(basename "$F").json"
   xcrun notarytool submit "$F" --keychain-profile "$PROFILE" --wait --output-format json | tee "$OUTJ"
   ID="$(/usr/bin/plutil -extract id raw -o - "$OUTJ" 2>/dev/null || true)"
@@ -244,7 +253,7 @@ ED_FILE="${SPARKLE_ED_FILE:-$HOME/.config/beat-key/sparkle_ed25519_private}"
 SPARKLE_BIN="$APP/.build/artifacts/sparkle/Sparkle/bin"
 DL_PREFIX="${APPCAST_DOWNLOAD_PREFIX:-https://github.com/thuhmadhatter42/Orion/releases/download/Beat-Key-$VER/}"
 APPCAST="$B/appcast.xml"
-echo "== appcast ($APPCAST)"
+stage "appcast ($APPCAST)"
 [ -f "$ED_FILE" ] || { echo "no Sparkle EdDSA signing file (app/RELEASING.md)"; exit 1; }
 [ -x "$SPARKLE_BIN/sign_update" ] || { echo "no sign_update in $SPARKLE_BIN (swift package resolve)"; exit 1; }
 ENC="$("$SPARKLE_BIN/sign_update" --ed-key-file "$ED_FILE" "$PKG")"   # sparkle:edSignature="…" length="…"
