@@ -88,6 +88,7 @@ struct FaceTest {
         }
         check(KeyNames.all.count == 24 && Set(KeyNames.all).count == 24, "24 distinct key names")
         for t in FaceTips.all { check(t.count <= FaceTips.maxBody, "tip over \(FaceTips.maxBody): \(t)") }
+        check(FaceTips.all == [FaceTips.source], "FaceTips holds only tips the face shows (the dead DOWNLOAD tip is gone)")
         // the plug-in's chord click copies with no sound, and its keyboard does not play: no help line says so
         for line in [HelpText.chords.body, HelpText.chordTip("C"), HelpText.chordHint(), HelpText.keyboard.body] {
             check(!line.lowercased().contains("play"), "plug-in help promises a sound: \(line)")

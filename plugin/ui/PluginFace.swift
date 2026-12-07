@@ -9,9 +9,8 @@ import SwiftUI
 
 /// Board Talk tips the plug-in adds (docs/BOARD-TALK.md: 60 characters at most). face_test checks them.
 enum FaceTips {
-    static let download = "Paste a link. Pick where it goes in Pro Tools."
     static let source = "The plug-in listens to its own track."
-    static let all = [download, source]
+    static let all = [source]
     static let maxBody = 60
 }
 
