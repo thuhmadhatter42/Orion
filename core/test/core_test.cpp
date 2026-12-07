@@ -341,6 +341,23 @@ void test_file() {
         CHECK(bk_analyze_midi(f.data(), f.size(), &r, err, sizeof err) == BK_OK, "%s", err);
         CHECK(r.bpm == 140.2 && r.bpm_exact == 140.19 && std::string(r.keys[0].name) == "C" && !r.has_tuning,
               "MIDI: bpm %.2f (%.2f) key %s", r.bpm, r.bpm_exact, r.keys[0].name);
+        CHECK(!log_has_since(mmark, "cut short"), "a whole MIDI file was logged as cut short");
+        // core F10: a file cut short is read as far as it goes (midi_analyze.py does the same), with one log line
+        size_t cmark = log_mark();
+        std::vector<uint8_t> cut(f.begin(), f.end() - 30);           // the last notes and the end-of-track are gone
+        CHECK(bk_analyze_midi(cut.data(), cut.size(), &r, err, sizeof err) == BK_OK, "a cut-short file was refused: %s", err);
+        CHECK(std::string(r.keys[0].name) == "C", "the cut-short file's key %s", r.keys[0].name);
+        const std::string after = log_text().substr(cmark);
+        size_t lines = 0;
+        for (size_t at = after.find("cut short"); at != std::string::npos; at = after.find("cut short", at + 1)) lines++;
+        CHECK(lines == 1, "%zu 'cut short' lines for one file", lines);
+        CHECK(log_has_since(cmark, " midi MIDI file cut short (track 1 of 1 has"), "the line does not say where it was cut");
+        // fewer tracks than the header promises: also one line
+        cmark = log_mark();
+        std::vector<uint8_t> two = f;
+        two[11] = 2;                                                  // the header says 2 tracks, the file has 1
+        CHECK(bk_analyze_midi(two.data(), two.size(), &r, err, sizeof err) == BK_OK, "%s", err);
+        CHECK(log_has_since(cmark, "MIDI file cut short (1 of the 2 tracks the header promises"), "no line for a missing track");
     }
     CHECK(bk_analyze_buffer(x.data(), x.size(), 48000, &r, err, sizeof err) == BK_OK, "%s", err);
     CHECK(std::fabs(r.bpm_exact - 120.0) < 0.05 || std::fabs(r.bpm_exact - 60.0) < 0.05 || std::fabs(r.bpm_exact - 240.0) < 0.05,

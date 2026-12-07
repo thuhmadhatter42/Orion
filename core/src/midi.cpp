@@ -2,11 +2,13 @@
 #include "midi.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 #include <utility>
 #include <vector>
 
 #include "error.h"
+#include "log.h"
 #include "np.h"
 
 namespace bk {
@@ -43,19 +45,27 @@ size_t vlq(const uint8_t *data, size_t len, size_t i, uint64_t &v) {
     throw Error("bad variable-length number");
 }
 
+// A file cut short is read as far as it goes, exactly as midi_analyze.py does (tools/parity/midi_parity.py holds
+// the core to it), and says so in ONE log line naming the first place it was cut (core F10).
 Parsed parse(const uint8_t *data, size_t n) {
     if (n < 14 || data[0] != 'M' || data[1] != 'T' || data[2] != 'h' || data[3] != 'd') throw Error("not a MIDI file");
     const uint64_t hlen = be32(data + 4);
     const unsigned ntrks = be16(data + 10);
     Parsed out;
+    char cut[160] = "";                                          // the first place the file was cut, for the log
     uint64_t pos = 8 + hlen;
     for (unsigned t = 0; t < ntrks; t++) {
-        if (pos + 8 > n) break;                                  // fewer tracks than the header promised
+        if (pos + 8 > n) {                                       // fewer tracks than the header promised
+            snprintf(cut, sizeof cut, "%u of the %u tracks the header promises", t, ntrks);
+            break;
+        }
         const uint8_t *h = data + pos;
         if (h[0] != 'M' || h[1] != 'T' || h[2] != 'r' || h[3] != 'k') throw Error("bad track header");
         const uint64_t tlen = be32(h + 4);
         const uint8_t *body = data + pos + 8;
         const size_t blen = (size_t)std::min<uint64_t>(tlen, n - (pos + 8));   // a slice clamps
+        if (blen < tlen && !cut[0])
+            snprintf(cut, sizeof cut, "track %u of %u has %zu of its %llu bytes", t + 1, ntrks, blen, (unsigned long long)tlen);
         pos += 8 + tlen;
         size_t i = 0;
         int64_t tick = 0;
@@ -66,15 +76,22 @@ Parsed parse(const uint8_t *data, size_t n) {
             uint64_t dt;
             i = vlq(body, blen, i, dt);
             tick += (int64_t)dt;
-            if (i >= blen) break;
+            if (i >= blen) {
+                if (!cut[0]) snprintf(cut, sizeof cut, "track %u of %u ends inside an event", t + 1, ntrks);
+                break;
+            }
             const uint8_t b = body[i];
             if (b == 0xFF) {                                     // meta
-                if (i + 1 >= blen) break;
+                if (i + 1 >= blen) {
+                    if (!cut[0]) snprintf(cut, sizeof cut, "track %u of %u ends inside a meta event", t + 1, ntrks);
+                    break;
+                }
                 const uint8_t mtype = body[i + 1];
                 uint64_t ln;
                 const size_t j = vlq(body, blen, i + 2, ln);
                 const size_t avail = j < blen ? blen - j : 0;
                 const size_t plen = (size_t)std::min<uint64_t>(ln, avail);
+                if (plen < ln && !cut[0]) snprintf(cut, sizeof cut, "track %u of %u ends inside a meta event", t + 1, ntrks);
                 i = (size_t)std::min<uint64_t>((uint64_t)j + ln, (uint64_t)blen + 1);
                 if (mtype == 0x51 && plen == 3) {
                     const uint8_t *p = body + j;
@@ -87,6 +104,7 @@ Parsed parse(const uint8_t *data, size_t n) {
             if (b == 0xF0 || b == 0xF7) {                        // sysex
                 uint64_t ln;
                 const size_t j = vlq(body, blen, i + 1, ln);
+                if ((uint64_t)j + ln > blen && !cut[0]) snprintf(cut, sizeof cut, "track %u of %u ends inside a sysex", t + 1, ntrks);
                 i = (size_t)std::min<uint64_t>((uint64_t)j + ln, (uint64_t)blen + 1);
                 continue;
             }
@@ -100,7 +118,10 @@ Parsed parse(const uint8_t *data, size_t n) {
             const size_t got = i < blen ? std::min(na, blen - i) : 0;
             const uint8_t *args = body + i;
             i += na;
-            if (got < na) break;
+            if (got < na) {
+                if (!cut[0]) snprintf(cut, sizeof cut, "track %u of %u ends inside a note event", t + 1, ntrks);
+                break;
+            }
             const std::pair<int, int> key{ch, args[0]};
             if (kind == 0x90 && args[1] > 0) {
                 if (on.emplace(key, tick).second) order.push_back(key);   // setdefault
@@ -119,6 +140,7 @@ Parsed parse(const uint8_t *data, size_t n) {
         out.last = std::max(out.last, tick);
     }
     std::sort(out.tempos.begin(), out.tempos.end());
+    if (cut[0]) logf("midi", "MIDI file cut short (%s); read as far as it goes", cut);
     return out;
 }
 
