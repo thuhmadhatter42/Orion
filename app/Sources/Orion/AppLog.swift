@@ -57,22 +57,31 @@ struct AppLog {
         set { sinkLock.lock(); _sink = newValue; sinkLock.unlock() }
     }
 
+    private static var _fileWritesOff = false
+    /// After a clean Uninstall the log folder is in the Trash: from then on every line goes to the unified log
+    /// only (a file write would recreate ~/Library/Logs/Beat Key). Set by HouseUninstall.perform; never cleared
+    /// in a run (tests reset it).
+    static var fileWritesOff: Bool {
+        get { sinkLock.lock(); defer { sinkLock.unlock() }; return _fileWritesOff }
+        set { sinkLock.lock(); _fileWritesOff = newValue; sinkLock.unlock() }
+    }
+
     /// Waits until every line logged so far is on disk (before the app exits).
     static func flush() { queue.sync {} }
 
     static func log(_ line: String, file: String = #fileID) {
         let tag = (file as NSString).lastPathComponent.replacingOccurrences(of: ".swift", with: "")
-        emit(tag: tag, line: line, toFile: true)
+        emit(tag: tag, line: line)
     }
 
-    /// The one writer: the file line is "<time> [tag] text". `toFile: false` = the unified log only
-    /// (Uninstall after the log folder itself went to the Trash: a file write would recreate it).
-    fileprivate static func emit(tag: String, line: String, toFile: Bool) {
+    /// The one writer: the file line is "<time> [tag] text"; the unified log always, the file unless
+    /// `fileWritesOff` (after a clean Uninstall).
+    fileprivate static func emit(tag: String, line: String) {
         sink?("[\(tag)] \(line)")
         guard !testing else { return }
         let text = "\(stamp.string(from: Date())) [\(tag)] \(line)\n"
         os.log("\(line, privacy: .public)")
-        guard toFile else { return }
+        guard !fileWritesOff else { return }
         queue.async {
             let fm = FileManager.default
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -145,11 +154,10 @@ extension AppLog {
 
     enum Level: String { case debug = "DEBUG", info = "INFO", warn = "WARN", error = "ERROR" }
 
-    /// `fileToo: false` = unified log only.
-    func log(_ level: Level, _ category: String, _ message: String, fileToo: Bool = true) {
+    func log(_ level: Level, _ category: String, _ message: String) {
         // Errors and warnings are marked in the line; info reads like every other Beat Key line.
         let line = level == .info || level == .debug ? message : "\(level.rawValue): \(message)"
-        AppLog.emit(tag: category, line: line, toFile: fileToo)
+        AppLog.emit(tag: category, line: line)
     }
     func debug(_ category: String, _ message: String) { log(.debug, category, message) }
     func info(_ category: String, _ message: String) { log(.info, category, message) }

@@ -51,6 +51,8 @@ final class UninstallTests: XCTestCase {
 
     override func tearDown() {
         HouseUninstall.runner = realRunner
+        AppLog.fileWritesOff = false
+        AppLog.sink = nil
         try? FileManager.default.removeItem(at: root)
     }
 
@@ -114,6 +116,33 @@ final class UninstallTests: XCTestCase {
         XCTAssertEqual(ranAsAdmin, true)
         XCTAssertEqual(outcome, .cancelled, "a dismissed password box is not a failure")
         XCTAssertTrue(exists("Applications/Fixture.app"), "nothing moved")
+    }
+
+    /// osascript's `do shell script` (the admin run) returns the script's lines separated by CR, not LF.
+    func testTheAdminRunsCROutputIsSplitIntoLines() throws {
+        let s = try script()
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        HouseUninstall.runner = { _, _, _ in (0, "move /Applications/Fixture.app\rRestart to finish.\rDONE") }
+        let outcome = HouseUninstall.perform(keepSettings: true, script: s, manifest: manifest, home: home.path,
+                                             user: NSUserName(), extra: ["--root", root.path])
+        XCTAssertEqual(outcome, .done(note: "Restart to finish."))
+        XCTAssertTrue(lines.contains("[uninstall] move /Applications/Fixture.app"), lines.joined(separator: "\n"))
+        XCTAssertFalse(lines.contains { $0.contains("\r") }, "one log line per script line")
+    }
+
+    /// After a clean uninstall the log folder is in the Trash: nothing may write a file there again this run
+    /// (the QUIT line at Quit used to recreate ~/Library/Logs/Beat Key). A failed run keeps writing.
+    func testACleanUninstallTurnsLogFileWritesOff() throws {
+        let s = try script()
+        HouseUninstall.runner = { _, _, _ in (1, "FAILED to move /Applications/Fixture.app") }
+        _ = HouseUninstall.perform(keepSettings: true, script: s, manifest: manifest, home: home.path,
+                                   user: NSUserName(), extra: ["--root", root.path])
+        XCTAssertFalse(AppLog.fileWritesOff)
+        HouseUninstall.runner = { _, _, _ in (0, "DONE") }
+        _ = HouseUninstall.perform(keepSettings: true, script: s, manifest: manifest, home: home.path,
+                                   user: NSUserName(), extra: ["--root", root.path])
+        XCTAssertTrue(AppLog.fileWritesOff)
     }
 
     func testAFailedRunSaysSoAndABadManifestNeverRuns() throws {
