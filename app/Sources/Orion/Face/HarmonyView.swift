@@ -253,12 +253,6 @@ struct ChordCell: View {
     @State private var copied = false
     @State private var copiedToken = 0
 
-    /// The hover tip; a surface that does not copy keeps the old wording.
-    static func tip(_ chord: Chord, copies: Bool) -> String {
-        copies ? "\(chord.name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW"
-               : "\(chord.name): click to hear, drag into your DAW for a MIDI clip"
-    }
-
     var body: some View {
         ChordFace(chord: chord, tonic: tonic, lit: flash, hover: hover, copied: copied)
         .contentShape(RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous))
@@ -266,12 +260,10 @@ struct ChordCell: View {
         .onTapGesture(perform: play)
         .onDrag(drag)
         .pointingHand()
-        .nativeHelp(ChordCell.tip(chord, copies: actions.copyChord != nil))
+        .nativeHelp(HelpText.chordTip(chord.name))
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text("\(chord.name), \(chord.roman)\(chord.borrowed ? ", borrowed" : "")"))
-        .accessibility(hint: Text(actions.copyChord != nil
-                                  ? "Plays the chord and copies its MIDI clip. Drag it into your DAW or Finder to drop the clip"
-                                  : "Plays the chord. Drag it into your DAW or Finder for a MIDI clip"))
+        .accessibility(hint: Text(HelpText.chordHint()))
         .accessibility(addTraits: .isButton)
         .accessibilityAction(.default, play)
     }

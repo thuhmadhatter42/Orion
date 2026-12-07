@@ -252,10 +252,13 @@ final class HarmonyTests: XCTestCase {
         XCTAssertNil(pb.pasteboardItems?.first)
     }
 
-    func testChordCellTipSaysCopyOnlyWhereItCopies() {
+    /// The app's chord click plays and copies, and every chord line says both (the plug-in's own
+    /// wording, copy without sound, is checked in plugin/test/face_test.swift).
+    func testAppChordHelpSaysPlayAndCopy() {
         let c = Harmony.diatonic("C", quality: .triad)[0]
-        XCTAssertTrue(ChordCell.tip(c, copies: true).contains("copy its MIDI clip"))
-        XCTAssertFalse(ChordCell.tip(c, copies: false).contains("copy"))
+        XCTAssertEqual(HelpText.chordTip(c.name), "\(c.name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW")
+        XCTAssertTrue(HelpText.chordHint().hasPrefix("Plays the chord and copies its MIDI clip"))
+        XCTAssertEqual(HelpText.chords.body, "Click to play and copy MIDI. Drag to drop a clip.")
         XCTAssertNil(PocketActions().copyChord)
     }
 

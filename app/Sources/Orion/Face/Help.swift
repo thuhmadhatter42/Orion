@@ -30,7 +30,13 @@ enum HelpText {
     /// A body with its shortcut last in parentheses (Board Talk); no shortcut = the words alone (the
     /// plug-in has no global shortcuts: AutoTuneSend.shortcutDisplay is "" there).
     static func withKeys(_ words: String, _ keys: String) -> String { keys.isEmpty ? words : "\(words) (\(keys))" }
-    // keys(_:) — a Quick Keys row's shortcut, "" when none: HelpApp.swift (app), FaceHostPlugin.swift (plug-in).
+    // Per-surface hooks, each side provides them: HelpApp.swift (app), FaceHostPlugin.swift (plug-in).
+    //   keys(_:)          a Quick Keys row's shortcut, "" when none
+    //   chordsBody()      the CHORDS tip: what a chord click does there (the app plays and copies; the
+    //                     plug-in copies, no sound)
+    //   chordTip(_:)      one chord's hover tip, named
+    //   chordHint()       one chord's accessibility hint
+    //   keyboardBody()    the KEYBOARD tip (the app's keyboard plays: PlayToFind; the plug-in's only shows)
 
     // the readout
     static let bpm = HelpTip(title: "BPM", body: "Click: normal, double or half time.")
@@ -47,7 +53,7 @@ enum HelpText {
     static let manualLocked = "Pinned."
     /// What a click on that white section does, after the pinned line.
     static let manualWheelReset = "Click to unpin."
-    static let keyboard = HelpTip(title: "KEYBOARD", body: "Play A W S E D F T G Y H U J K. Z X: octave.")
+    static var keyboard: HelpTip { HelpTip(title: "KEYBOARD", body: keyboardBody()) }
     static let scale = HelpTip(title: "SCALE", body: "The key's seven notes.")
     static let tuning = HelpTip(title: "TUNING", body: "Cents off standard pitch. Green = in tune.")
     static let camelot = HelpTip(title: "CAMELOT", body: "Camelot code for DJ mixing.")
@@ -87,7 +93,7 @@ enum HelpText {
     // Advanced mode
     static let keyWheel = HelpTip(title: "KEY WHEEL", body: "Circle of fifths. Click a key to pin it.")
     static let notesHeard = HelpTip(title: "NOTES HEARD", body: "Note strength. Dotted = in the scale.")
-    static let chords = HelpTip(title: "CHORDS", body: "Click to play and copy MIDI. Drag to drop a clip.")
+    static var chords: HelpTip { HelpTip(title: "CHORDS", body: chordsBody()) }
     static let quality = HelpTip(title: "TRIAD · 7TH · 9TH", body: "Chord size: 3 notes, add 7th, add 7th and 9th.")
     static let voicing = HelpTip(title: "INVERSION", body: "Root position, 1st inversion, 2nd inversion. OPEN = spread.")
     static let bars = HelpTip(title: "BAR", body: "Bars per chord when dragged out as MIDI.")

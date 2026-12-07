@@ -165,7 +165,9 @@ final class HelpTests: XCTestCase {
         let start = try XCTUnwrap(help.range(of: "static var sections"))
         let end = try XCTUnwrap(help.range(of: "static var all"))
         let block = String(help[start.lowerBound..<end.lowerBound])
-        let skip: Set<String> = ["all", "sections", "problems", "checkAtLaunch", "permission", "manualLocked", "manualWheelReset", "maxBody"]
+        let skip: Set<String> = ["all", "sections", "problems", "checkAtLaunch", "permission", "manualLocked", "manualWheelReset", "maxBody",
+                                  // a chord's native tooltip and accessibility hint: strings, not help-window tips
+                                  "chordTip", "chordHint"]
         let re = try NSRegularExpression(pattern: "HelpText\\.([A-Za-z]+)")
         let fm = FileManager.default
         var checked = 0
