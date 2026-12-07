@@ -60,6 +60,22 @@ final class DropQueueTests: XCTestCase {
         XCTAssertFalse(lines.contains { $0.contains(dir.lastPathComponent) }, "never a file name in the log")
     }
 
+    /// The engine's state line in beatkey.log (sent by REPORT) names the state kind and counts, never a file path.
+    func testEngineStateLogLineHasNoFilePaths() {
+        let file = URL(fileURLWithPath: "/Users/someone/Music/Private Beat.wav")
+        let read = Result(file: file, name: "Private Beat.wav", bpm: "120", keys: [("Cm", 80)], bpmExact: 120)
+        let none = Result(file: file, name: "Private Beat.wav", bpm: nil, keys: [])
+        for s: ViewState in [.done(read), .analyzed([read, none, read])] {
+            XCTAssertFalse(s.logLine.contains("/Users"), s.logLine)
+            XCTAssertFalse(s.logLine.contains("Private"), s.logLine)
+        }
+        XCTAssertEqual(ViewState.done(read).logLine, "done: 1 reading (bpm, 1 key)")
+        XCTAssertEqual(ViewState.analyzed([read, none, read]).logLine, "analyzed: 3 files, 2 with a reading")
+        XCTAssertEqual(ViewState.working(stage: "analyzing").logLine, "working: analyzing")
+        XCTAssertEqual(ViewState.needsLogin(LoginPrompt(url: "https://youtu.be/x", reason: "age")).logLine, "needs login (age)")
+        XCTAssertEqual(ViewState.idle.logLine, "idle")
+    }
+
     func testIdleSubmitStartsAtOnce() {
         let f = FakeLauncher()
         let e = Engine(runtime: rt(), jobs: f)
