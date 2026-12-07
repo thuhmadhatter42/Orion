@@ -86,9 +86,7 @@ struct AppLog {
             let fm = FileManager.default
             try? fm.createDirectory(at: dir, withIntermediateDirectories: true)
             if let a = try? fm.attributesOfItem(atPath: url.path), (a[.size] as? Int ?? 0) > 5_000_000 {
-                let old = dir.appendingPathComponent("beatkey.1.log")
-                try? fm.removeItem(at: old)
-                try? fm.moveItem(at: url, to: old)
+                rotate(url, to: dir.appendingPathComponent("beatkey.1.log"), crashFD: &crashFD)
             }
             if !fm.fileExists(atPath: url.path) { fm.createFile(atPath: url.path, contents: nil) }
             guard let h = try? FileHandle(forWritingTo: url) else { return }
@@ -96,6 +94,27 @@ struct AppLog {
             h.write(Data(text.utf8))
             try? h.close()
         }
+    }
+
+    /// Moves the live log to `old` (replacing it). A crash handler's descriptor (`crashFD` >= 0) is pointed at
+    /// the new live file before the old descriptor closes, so a crash after a rotation lands in the live log.
+    /// On the log queue (or in a test).
+    static func rotate(_ live: URL, to old: URL, crashFD: inout Int32) {
+        let fm = FileManager.default
+        try? fm.removeItem(at: old)
+        do { try fm.moveItem(at: live, to: old) } catch {
+            os.log("log rotation failed: \(String(describing: error), privacy: .public)")
+            return
+        }
+        guard crashFD >= 0 else { return }
+        let fresh = open(live.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
+        guard fresh >= 0 else {
+            os.log("log rotation: could not reopen the crash log (errno \(errno)); crashes go to beatkey.1.log")
+            return
+        }
+        let previous = crashFD
+        crashFD = fresh
+        close(previous)
     }
 
     /// At launch: name an unclean end of the previous run, start this one, catch crashes.
@@ -119,7 +138,12 @@ struct AppLog {
         try? FileManager.default.removeItem(at: marker)
     }
 
+    /// The signal handler's only memory, made before any signal: it never allocates (async-signal-safe).
+    private static let crashFrames = UnsafeMutablePointer<UnsafeMutableRawPointer?>.allocate(capacity: 64)
+    private static let crashDigits = UnsafeMutablePointer<UInt8>.allocate(capacity: 12)
+
     private static func installCrashHandlers() {
+        _ = (crashFrames, crashDigits)   // initialise the lazy statics now, never inside the handler
         crashFD = open(url.path, O_WRONLY | O_APPEND | O_CREAT, 0o644)
         NSSetUncaughtExceptionHandler { e in
             AppLog.log("CRASH uncaught exception \(e.name.rawValue): \(e.reason ?? "")\n" + e.callStackSymbols.joined(separator: "\n"))
@@ -129,16 +153,17 @@ struct AppLog {
             signal(sig) { s in
                 let fd = AppLog.crashFD
                 if fd >= 0 {
-                    var head = Array("\n!!! CRASH signal ".utf8)
-                    write(fd, &head, head.count)
-                    var n = s, digits = [UInt8]()
-                    repeat { digits.insert(UInt8(48 + n % 10), at: 0); n /= 10 } while n > 0
-                    write(fd, &digits, digits.count)
-                    var nl = Array(" — backtrace:\n".utf8)
-                    write(fd, &nl, nl.count)
-                    var frames = [UnsafeMutableRawPointer?](repeating: nil, count: 64)
-                    let c = backtrace(&frames, 64)
-                    backtrace_symbols_fd(&frames, c, fd)
+                    let head: StaticString = "\n!!! CRASH signal "
+                    write(fd, head.utf8Start, head.utf8CodeUnitCount)
+                    // the signal number, written right to left into the fixed buffer
+                    let d = AppLog.crashDigits
+                    var n = s, i = 12
+                    repeat { i -= 1; d[i] = UInt8(48 + n % 10); n /= 10 } while n > 0 && i > 0
+                    write(fd, d + i, 12 - i)
+                    let tail: StaticString = " — backtrace:\n"
+                    write(fd, tail.utf8Start, tail.utf8CodeUnitCount)
+                    let c = backtrace(AppLog.crashFrames, 64)
+                    backtrace_symbols_fd(AppLog.crashFrames, c, fd)
                 }
                 signal(s, SIG_DFL)
                 raise(s)
