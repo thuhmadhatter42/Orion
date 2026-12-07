@@ -398,10 +398,11 @@ private:
 	IComponentHandler* mHandler = nullptr;
 	SpeakerArrangement mArrangement = SpeakerArr::kStereo;
 #if BKP_MIDI
-	// The event output bus starts ACTIVE, deliberately (plugin F8, decided 2026-12-06 after a Studio E host check).
-	// The VST3 header says buses start inactive (ivstcomponent.h: "By default a bus is inactive"; kDefaultActive
-	// only asks the host to call activateBus), but a host that never calls activateBus would then get no MIDI at
-	// all.  Starting at 1 never silences MIDI whether or not the host activates the bus; an explicit
+	// The event output bus starts ACTIVE, deliberately (plugin F8, proven 2026-12-06 on Sofia, Ableton Live 10.1.43:
+	// docs/research/symphony-review-2026-12-06/vst3-midi-bus-sofia/).  The VST3 header says buses start inactive
+	// (ivstcomponent.h: "By default a bus is inactive"; kDefaultActive only asks the host to call activateBus), but
+	// Live 10 never calls activateBus(true) (plugin.log showed only "deactivated by the host", at close) and its
+	// MIDI still reached a second track: { 0 } would silence Beat Key MIDI in Live 10.  An explicit
 	// activateBus(false) still turns it off, and notes are only written when the host also gives a non-null
 	// data.outputEvents.  activateBus logs every call, so plugin.log shows what each host did.
 	std::atomic<int> mEventOut{ 1 };
