@@ -278,6 +278,7 @@ final class FaceplateTests: XCTestCase {
         // the downloads folder override is read by the app itself (Doctor.downloadsFolder), not passed to yt-dlp
         XCTAssertEqual(Doctor.downloadsFolder(env: ["ORION_DOWNLOADS": "/tmp/dl"]).path, "/tmp/dl")
         XCTAssertEqual(Downloader.appDefault(rt, env: ["ORION_DOWNLOADS": "/tmp/dl"]).downloads.path, "/tmp/dl")
-        XCTAssertNil(rt.environment(passing: ["ORION_DOWNLOADS": "/tmp/dl"])["ORION_DOWNLOADS"])
+        XCTAssertEqual(Set(rt.environment.keys), ["PATH", "HOME"], "yt-dlp gets PATH and HOME only")
+        XCTAssertNil(Downloader.appDefault(rt, env: ["ORION_DOWNLOADS": "/tmp/dl"]).environment["ORION_DOWNLOADS"])
     }
 }

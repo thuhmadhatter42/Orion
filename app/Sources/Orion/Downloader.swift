@@ -147,7 +147,7 @@ struct Downloader {
         let deno = rt.hasJSRuntime && fm.isExecutableFile(atPath: rt.deno.path) ? rt.deno : nil
         let timeout = env["ORION_YTDLP_TIMEOUT"].flatMap(Double.init) ?? defaultTimeout
         return Downloader(ytdlp: yt, deno: deno, downloads: Doctor.downloadsFolder(env: env),
-                          environment: rt.environment(passing: env), timeout: timeout)
+                          environment: rt.environment, timeout: timeout)
     }
 
     // MARK: the pieces (pure)
