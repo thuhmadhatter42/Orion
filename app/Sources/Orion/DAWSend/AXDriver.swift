@@ -243,7 +243,10 @@ struct AXPermissionPending: Error, CustomStringConvertible {
 
 struct AXFailure: Error, CustomStringConvertible {
     let description: String
-    init(_ s: String) { description = s }
+    /// The control was found and acted on but did not end in the asked state (read back). `.optional` skips a
+    /// control that is not there; it never swallows this.
+    let wrongState: Bool
+    init(_ s: String, wrongState: Bool = false) { description = s; self.wrongState = wrongState }
 }
 
 /// What a value field must be, checked before typing and on the read-back after.
@@ -396,7 +399,7 @@ final class AXRunner {
     func step(_ s: AXStep) throws {
         switch s {
         case .optional(let inner):
-            do { try step(inner) } catch { note("skipped \(inner): \(error)") }
+            do { try step(inner) } catch let e as AXFailure where e.wrongState { throw e } catch { note("skipped \(inner): \(error)") }
         case .menu(let path):
             guard let item = wait({ AXFind.menuItem(path, in: app) }) else { throw AXFailure("no \(s)") }
             item.perform(kAXPressAction)
@@ -423,6 +426,9 @@ final class AXRunner {
         case .check(let labels, let on):
             guard let c = wait({ AXFind.first(AXMatch(roles: ["AXCheckBox"], labels: labels), in: scope) }) else { throw AXFailure("no \(s)") }
             if (c.valueText == "1") != on { c.perform(kAXPressAction) }
+            guard (c.valueText == "1") == on else {
+                throw AXFailure("\(s) is still \(on ? "off" : "on") after the press", wrongState: true)
+            }
             note("\(s) \(on ? "on" : "off")")
         case .popup(let m, let options):
             guard let p = wait({ locate { AXFind.first(m, in: $0) } }) else { throw AXFailure("no \(s)") }

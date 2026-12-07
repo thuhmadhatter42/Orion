@@ -138,7 +138,8 @@ final class AXDriverTests: XCTestCase {
 
     /// Edit window with the Tempo ruler's Add Tempo Change button, the Event menu, and the two
     /// dialogs from the Reference Guide's pictures.
-    private func proTools(addTempoButton: Bool = true, okInKeyDialog: Bool = true, pitchedOn: Bool = true) -> (FakeAX, tempo: () -> FakeAX?, key: () -> FakeAX?) {
+    private func proTools(addTempoButton: Bool = true, okInKeyDialog: Bool = true, pitchedOn: Bool = true,
+                          pitchedSticks: Bool = false) -> (FakeAX, tempo: () -> FakeAX?, key: () -> FakeAX?) {
         let app = FakeAX("AXApplication", title: "Pro Tools")
         let edit = FakeAX("AXWindow", title: "Edit: Session")
         app.wins = [edit]
@@ -171,7 +172,7 @@ final class AXDriverTests: XCTestCase {
             minor.onPress = { _ in tables.kids = []; tables.add([table("Sharps", minorSharps, "minor"), table("Flats", minorFlats, "minor")]) }
             w.add([tables, FakeAX("AXRadioButton", title: "Major Keys", value: "1"), minor,
                    FakeAX("AXStaticText", value: "From"), FakeAX("AXTextField", value: "5|1|000", settable: true),
-                   FakeAX("AXCheckBox", title: "Edit Pitched Tracks:", value: pitchedOn ? "1" : "0").also { c in c.onPress = { $0.valueText = $0.valueText == "1" ? "0" : "1" } },
+                   FakeAX("AXCheckBox", title: "Edit Pitched Tracks:", value: pitchedOn ? "1" : "0").also { c in c.onPress = { if !pitchedSticks { $0.valueText = $0.valueText == "1" ? "0" : "1" } } },
                    FakeAX("AXButton", title: "Cancel")])
             if okInKeyDialog { w.add([closeOnOK(w)]) }
             keyWin = w; app.wins.append(w)
@@ -194,6 +195,15 @@ final class AXDriverTests: XCTestCase {
         XCTAssertNotNil(k.find("1|1|000"))
         XCTAssertEqual(app.wins.count, 1, "both dialogs closed")
         XCTAssertEqual(keys.keys, [], "no Escape needed")
+    }
+
+    /// The "Edit Pitched Tracks" press is read back: a checkbox that stays on would transpose MIDI notes, so the
+    /// key change fails loudly instead of being swallowed as an optional step.
+    func testProToolsKeyFailsWhenEditPitchedTracksStaysOn() {
+        let (app, _, _) = proTools(pitchedSticks: true)
+        let r = AXSend.run(AXPlans.plan(.proTools, bpm: nil, tonic: (3, true)), runner: runner(app, FakeKeys()))
+        XCTAssertFalse(r.keySet, r.log.joined(separator: "\n"))
+        XCTAssertTrue(r.keyError?.contains("Edit Pitched Tracks") ?? false, r.keyError ?? "nil")
     }
 
     func testProToolsMajorKeyStaysInMajorList() {
