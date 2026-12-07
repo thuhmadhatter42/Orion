@@ -34,7 +34,8 @@ struct LiveBoundary: Equatable {
     }
 }
 
-/// Something that can tell the analyzer "new song, start over" without restarting it.
+/// Something that can tell the analyzer "new song, start over" without restarting it. Every LivePipe is
+/// one (the player's title and the New Song button both use it).
 protocol SongSignal: AnyObject {
     func newSong()
 }
@@ -116,6 +117,9 @@ final class SongTracker: ObservableObject {
     private var lastAudioBoundary: Date?
     /// Readings between asking the analyzer to flush and its "title" boundary are the old song's.
     private(set) var awaitingFlush = false
+    /// The flush asked for is New Song's: the song already began, so its echo and the old song's
+    /// readings until then are not shown either (observe returns true for them).
+    private var buttonFlush = false
     private var analyzerReady = false
 
     init(makeWatcher: @escaping () -> NowPlayingWatching? = { NowPlayingWatcher.inApp ? NowPlayingWatcher() : nil },
@@ -131,6 +135,7 @@ final class SongTracker: ObservableObject {
         lastBoundary = nil
         title = nil
         awaitingFlush = false
+        buttonFlush = false
         analyzerReady = false
         lastAudioBoundary = nil
         let w = makeWatcher()
@@ -148,14 +153,32 @@ final class SongTracker: ObservableObject {
         signal = nil
         title = nil
         awaitingFlush = false
+        buttonFlush = false
     }
 
-    /// Every analyzer event, before LiveSession sees it.
-    func observe(_ e: LiveEvent) {
-        guard song != nil else { return }
+    /// New Song (the button): close this song and have the analyzer start over, keeping capture and
+    /// analyzer running. True = the analyzer was asked (before its "ready" it has heard nothing to drop).
+    func newSong() -> Bool {
+        guard song != nil else { return false }
+        close()
+        song = SongLog(started: now())
+        title = nil
+        lastAudioBoundary = nil
+        guard let s = signal, analyzerReady else { return false }
+        awaitingFlush = true
+        buttonFlush = true
+        s.newSong()
+        return true
+    }
+
+    /// Every analyzer event, before LiveSession sees it. True = LiveSession must not see it (New Song's
+    /// echo, and the old song's readings still in flight after the button).
+    @discardableResult
+    func observe(_ e: LiveEvent) -> Bool {
+        guard song != nil else { return false }
         switch e {
         case .reading(let r):
-            guard !awaitingFlush else { return }
+            guard !awaitingFlush else { return buttonFlush }
             if let s = song { song?.feed(r, secs: now().timeIntervalSince(s.started)) }
         case .reset:                                   // a silent gap: a new song, title unknown
             close()
@@ -164,8 +187,9 @@ final class SongTracker: ObservableObject {
         case .boundary(let b):
             if b.reason == .title && awaitingFlush {   // our own flush came back
                 awaitingFlush = false
+                if buttonFlush { buttonFlush = false; return true }
                 lastBoundary = LiveBoundary(reason: .title, title: title)
-                return
+                return false
             }
             close()
             song = SongLog(started: now())
@@ -177,6 +201,7 @@ final class SongTracker: ObservableObject {
         case .error, .silence, .sound:                 // silence ends a song only through its reset
             break
         }
+        return false
     }
 
     /// The player's title of what is playing at the start (no change, just a name).

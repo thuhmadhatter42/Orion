@@ -328,7 +328,7 @@ final class LiveSettings: ObservableObject {
 // MARK: the analyzer
 
 /// Where the capture's samples go (CoreLive). write is called from audio threads.
-protocol LivePipe: AnyObject {
+protocol LivePipe: SongSignal {
     func write(_ samples: [Float])
     func close()
 }
@@ -469,11 +469,16 @@ final class LiveController: ObservableObject {
 
     func toggle() { state.isActive ? stop(reason: "user stop") : start() }
 
-    /// New Song: drop everything heard and any lock, now, and keep listening to the same source:
-    /// a fresh analyzer and capture, the lamp back to LISTENING (display colour). Off = nothing to do.
+    /// New Song: drop everything heard, now, and keep listening to the same source. The analyzer is
+    /// told to start over (CoreLive.newSong, the channel the player's title uses); capture and analyzer
+    /// keep running. The lamp goes back to LISTENING (display colour). Off = nothing to do.
     func reset() {
         guard state.isActive else { return }
-        start(why: "new song")
+        let asked = songs.newSong()
+        AppLog.log("listen: new song (" + (asked ? "the analyzer starts over" : "the analyzer had heard nothing yet")
+                   + "; capture keeps running)")
+        session.begin(why: "new song")
+        publish()
     }
 
     /// `why` = why a running Listen is being started over (new song, source changed); it is
@@ -522,7 +527,7 @@ final class LiveController: ObservableObject {
         capture = cap
         session.begin(why: songWhy)
         publish()
-        songs.begin(signal: p as? SongSignal)
+        songs.begin(signal: p)
         fillLock.lock(); filler = SilenceFiller(now: now())
         window = LevelWindow(); windowSince = now(); fillLock.unlock()
         run(cap, into: p, gen: gen)
@@ -748,7 +753,7 @@ final class LiveController: ObservableObject {
             if case .silence(let db) = e { noSound(db: db) }
             if case .sound(let db, let after) = e { soundBack(db: db, after: after) }
         }
-        songs.observe(e)
+        if songs.observe(e) { return }
         session.feed(e)
         publish()
     }

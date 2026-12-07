@@ -9,6 +9,7 @@ final class SongIdentityTests: XCTestCase {
     final class FakePipe: LivePipe {
         func write(_ samples: [Float]) {}
         func close() {}
+        func newSong() {}
     }
     final class FakeCapture: AudioCapture {
         func start(onSamples: @escaping ([Float]) -> Void, onError: @escaping (String) -> Void) {}

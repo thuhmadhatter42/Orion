@@ -236,8 +236,10 @@ final class LiveTests: XCTestCase {
     final class FakePipe: LivePipe {
         var written = 0
         var closed = false
+        var newSongs = 0
         func write(_ samples: [Float]) { written += samples.count }
         func close() { closed = true }
+        func newSong() { newSongs += 1 }
     }
 
     final class FakeCapture: AudioCapture {
@@ -298,9 +300,10 @@ final class LiveTests: XCTestCase {
         a.cancel(); b.cancel()
     }
 
-    /// New Song: a locked reading is dropped at once, a fresh analyzer and capture start, the lamp
-    /// goes back to red LISTENING. With Listen off it does nothing.
-    func testNewSongResetsALock() {
+    /// New Song (11-10 1-core #3): the analyzer is told to start over (the control channel the player
+    /// title already uses); capture and analyzer keep running. The reading drops at once, the old
+    /// song's readings still in flight are not shown, and the analyzer's answer is not a second song.
+    func testNewSongSignalsTheAnalyzerWithoutARestart() {
         var pipes: [FakePipe] = [], caps: [FakeCapture] = []
         let c = LiveController(settings: LiveSettings(defaults: defaults(), systemAvailable: false),
                                launch: { _, _, _ in let p = FakePipe(); pipes.append(p); return p },
@@ -309,16 +312,40 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(c.state, .off)
         XCTAssertTrue(pipes.isEmpty)
         c.start()
-        c.handle(.reading(reading()), gen: nil)
+        c.receive(#"{"event":"ready"}"#)
         c.handle(.reading(reading()), gen: nil)
         XCTAssertEqual(c.state, .reading(reading()))
+        let before = c.songChange.to
         c.reset()
         XCTAssertEqual(c.state, .listening)
         XCTAssertEqual(c.state.lamp, .listening)
-        XCTAssertEqual(pipes.count, 2)
-        XCTAssertTrue(pipes[0].closed)
-        XCTAssertTrue(caps[0].stopped)
-        XCTAssertFalse(pipes[1].closed)
+        XCTAssertEqual(pipes.count, 1, "no second analyzer")
+        XCTAssertFalse(pipes[0].closed)
+        XCTAssertFalse(caps[0].stopped)
+        XCTAssertEqual(pipes[0].newSongs, 1)
+        let song = c.songChange.to
+        XCTAssertNotEqual(song, before)
+        c.handle(.reading(reading()), gen: nil)                       // the old song's, still in flight
+        XCTAssertEqual(c.state, .listening)
+        c.receive(#"{"event":"boundary","reason":"title"}"#)          // the analyzer's answer
+        XCTAssertEqual(c.songChange.to, song, "the answer is not another song")
+        c.handle(.reading(reading("Am", 90)), gen: nil)
+        XCTAssertEqual(c.state, .reading(reading("Am", 90)))
+        c.stop()
+    }
+
+    /// Before the analyzer's "ready" it has heard nothing to drop: New Song starts a song, no signal.
+    func testNewSongBeforeReadyStartsASongWithoutASignal() {
+        let pipe = FakePipe()
+        let c = LiveController(settings: LiveSettings(defaults: defaults(), systemAvailable: false),
+                               launch: { _, _, _ in pipe }, makeCapture: { _ in FakeCapture() })
+        c.start()
+        let before = c.songChange.to
+        c.reset()
+        XCTAssertEqual(pipe.newSongs, 0)
+        XCTAssertNotEqual(c.songChange.to, before)
+        c.handle(.reading(reading()), gen: nil)
+        XCTAssertEqual(c.state, .reading(reading()))
         c.stop()
     }
 

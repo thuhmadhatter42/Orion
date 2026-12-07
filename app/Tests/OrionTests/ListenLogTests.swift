@@ -116,7 +116,8 @@ final class ListenLogTests: XCTestCase {
                                devices: { [] })
         c.start()
         c.reset()
-        XCTAssertTrue(logged().contains("[LiveSession] listen: stopped (new song)"))
+        XCTAssertTrue(logged().contains { $0.contains("listen: new song") }, logged().joined(separator: "\n"))
+        XCTAssertFalse(logged().contains { $0.contains("stopped (new song)") }, "New Song no longer restarts Listen")
         c.stop()
     }
 
