@@ -22,6 +22,8 @@ protocol AXNode: AnyObject {
     /// Windows (apps only); dialogs and sheets included.
     var windows: [AXNode] { get }
     var focusedWindow: AXNode? { get }
+    /// The element with keyboard focus (apps only: kAXFocusedUIElementAttribute), nil = none reported.
+    var focusedElement: AXNode? { get }
     var menuBar: AXNode? { get }
     var frame: CGRect? { get }
     /// Whether the element has keyboard focus; nil = it does not say.
@@ -298,7 +300,7 @@ enum AXStep: CustomStringConvertible {
     case choose([String])                         // pick a row / radio / item showing one of these
     case check([String], Bool)                    // checkbox to a state
     case popup(AXMatch, [String])                 // open a pop-up, pick an item
-    case typeInto(AXMatch, String)                // double-click the element, type, Return (Logic LCD)
+    case typeInto(AXMatch, String, AXFieldKind)   // double-click the element, type, Return, read back (Logic LCD)
     indirect case optional(AXStep)                         // not finding it is fine
     case waitClosed                               // the scope window goes away
 
@@ -311,7 +313,7 @@ enum AXStep: CustomStringConvertible {
         case .choose(let t): return "item \"\(t.first ?? "")\""
         case .check(let l, _): return "checkbox \"\(l.first ?? "")\""
         case .popup(let m, _): return "pop-up \(m)"
-        case .typeInto(let m, _): return "display \(m)"
+        case .typeInto(let m, _, _): return "display \(m)"
         case .optional(let s): return s.description
         case .waitClosed: return "dialog closing"
         }
@@ -431,15 +433,31 @@ final class AXRunner {
             }
             item.perform(kAXPressAction)
             note("picked \(item.title ?? options[0]) in \(s)")
-        case .typeInto(let m, let text):
+        case .typeInto(let m, let text, let kind):
             guard let n = wait({ locate { AXFind.first(m, in: $0) } }) else { throw AXFailure("no \(s)") }
-            if n.isValueSettable, n.setValue(text) { note("set \(s) = \(text)"); return }
-            guard let f = n.frame, f.width > 0 else { throw AXFailure("\(s) has no frame") }
-            keys.doubleClick(CGPoint(x: f.midX, y: f.midY))
-            keys.key(KeyCode.a, flags: .maskCommand, pid: pid)
-            keys.type(text, pid: pid)
-            keys.key(KeyCode.return, flags: [], pid: pid)
-            note("typed \(text) into \(s)")
+            if n.isValueSettable, n.setValue(text) {
+                note("set \(s) = \(text)")
+            } else {
+                guard let f = n.frame, f.width > 0 else { throw AXFailure("\(s) has no frame") }
+                keys.doubleClick(CGPoint(x: f.midX, y: f.midY))
+                // Edit mode, the same rule as fill's focus check and the Pro Tools checkbox read-back: the
+                // double-click must have opened the display for typing (a text field has focus), or nothing is
+                // typed. Never keys into whatever else holds focus.
+                guard let editor = wait({ app.focusedElement.flatMap { AXRunner.takesTyping($0) ? $0 : nil } }) else {
+                    throw AXFailure("\(s) did not open for typing after the double-click (focus: \(app.focusedElement?.role ?? "none")); nothing typed",
+                                    wrongState: true)
+                }
+                note("\(s) open for typing (\(editor.role ?? "?"))")
+                keys.key(KeyCode.a, flags: .maskCommand, pid: pid)
+                keys.type(text, pid: pid)
+                keys.key(KeyCode.return, flags: [], pid: pid)
+                note("typed \(text) into \(s)")
+            }
+            // the display itself is the proof: read back until it shows the value, or say what it shows
+            _ = wait({ kind.refusal(n.valueText, typed: text) == nil ? true : nil })
+            let got = n.valueText
+            note("read back \(s) = \(got ?? "nothing")")
+            if let why = kind.refusal(got, typed: text) { throw AXFailure("\(s) \(why)", wrongState: true) }
         case .waitClosed:
             let w = scope
             let gone = wait({ isOpen(w) ? nil : true })
@@ -466,6 +484,11 @@ final class AXRunner {
         let got = f.valueText
         note("read back \(what) = \(got ?? "nothing")")
         if let why = kind.refusal(got, typed: text) { throw AXFailure("\(what) \(why)") }
+    }
+
+    /// An element keys can be typed into: a text field / area / combo box with focus.
+    static func takesTyping(_ n: AXNode) -> Bool {
+        ["AXTextField", "AXTextArea", "AXComboBox"].contains(n.role ?? "") && n.isFocused != false
     }
 
     private func select(_ n: AXNode) {
@@ -518,6 +541,7 @@ final class AXElement: AXNode {
     var parent: AXNode? { element(kAXParentAttribute) }
     var windows: [AXNode] { elements(kAXWindowsAttribute) }
     var focusedWindow: AXNode? { element(kAXFocusedWindowAttribute) }
+    var focusedElement: AXNode? { element(kAXFocusedUIElementAttribute) }
     var menuBar: AXNode? { element(kAXMenuBarAttribute) }
     var isFocused: Bool? { (attr(kAXFocusedAttribute) as? NSNumber)?.boolValue }
     var isValueSettable: Bool {

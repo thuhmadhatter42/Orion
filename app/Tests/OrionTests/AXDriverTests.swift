@@ -21,6 +21,8 @@ final class FakeAX: AXNode {
     var kids: [FakeAX] = []
     var wins: [FakeAX] = []
     var bar: FakeAX?
+    /// The app's focused element (kAXFocusedUIElementAttribute), apps only.
+    var focusedNode: FakeAX?
     var onPress: ((FakeAX) -> Void)?
     var pressed = 0
 
@@ -39,6 +41,7 @@ final class FakeAX: AXNode {
     var windows: [AXNode] { wins }
     var focusedWindow: AXNode? { wins.last }
     var menuBar: AXNode? { bar }
+    var focusedElement: AXNode? { focusedNode }
     var isFocused: Bool? { reportsFocus ? focused : nil }
     func setValue(_ text: String) -> Bool { guard settable else { return false }; valueText = transform?(text) ?? text; return true }
     func setBool(_ attribute: String, _ on: Bool) -> Bool {
@@ -68,9 +71,11 @@ final class FakeKeys: AXKeys {
     var typed: [String] = []
     var keys: [CGKeyCode] = []
     var clicks: [CGPoint] = []
-    func type(_ text: String, pid: pid_t) { typed.append(text) }
+    var onType: ((String) -> Void)?
+    var onDoubleClick: (() -> Void)?
+    func type(_ text: String, pid: pid_t) { typed.append(text); onType?(text) }
     func key(_ code: CGKeyCode, flags: CGEventFlags, pid: pid_t) { keys.append(code) }
-    func doubleClick(_ at: CGPoint) { clicks.append(at) }
+    func doubleClick(_ at: CGPoint) { clicks.append(at); onDoubleClick?() }
 }
 
 final class AXDriverTests: XCTestCase {
@@ -268,14 +273,56 @@ final class AXDriverTests: XCTestCase {
         XCTAssertTrue(keys.clicks.isEmpty)
     }
 
+    /// Logic's LCD tempo after a double-click: an edit field takes focus, and what is typed lands on the display.
+    private func logicEditor(_ app: FakeAX, _ tempo: FakeAX, _ keys: FakeKeys, opens: Bool = true, takes: Bool = true) {
+        let editor = FakeAX("AXTextField", value: tempo.valueText)
+        editor.focused = true
+        keys.onDoubleClick = { if opens { app.focusedNode = editor } }
+        keys.onType = { t in if takes { editor.valueText = t; tempo.valueText = t } }
+    }
+
     func testLogicTempoFallsBackToDoubleClickAndTyping() {
-        let (app, _, _, _) = logic(tempoSettable: false)
+        let (app, tempo, _, _) = logic(tempoSettable: false)
         let keys = FakeKeys()
+        logicEditor(app, tempo, keys)
         let r = AXSend.run(AXPlans.plan(.logic, bpm: 97.5, tonic: nil), runner: runner(app, keys))
-        XCTAssertTrue(r.tempoSet)
+        XCTAssertTrue(r.tempoSet, r.log.joined(separator: "\n"))
         XCTAssertEqual(keys.clicks, [CGPoint(x: 630, y: 50)], "the element's own centre")
         XCTAssertEqual(keys.typed, ["97.50"])
         XCTAssertEqual(keys.keys.last, KeyCode.return)
+        XCTAssertTrue(r.log.contains { $0.contains("read back") && $0.contains("97.50") }, r.log.joined(separator: "\n"))
+    }
+
+    /// The edit-mode check (app-release Someday "Logic typeInto has no edit-mode check"): the double-click must
+    /// open the display for typing (a text field takes focus) or nothing is typed and the send fails, logged.
+    func testLogicTempoIsNeverTypedBlindWhenTheDisplayDidNotOpen() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let (app, tempo, _, _) = logic(tempoSettable: false)
+        let keys = FakeKeys()
+        logicEditor(app, tempo, keys, opens: false)
+        let r = AXSend.run(AXPlans.plan(.logic, bpm: 97.5, tonic: nil), runner: runner(app, keys))
+        XCTAssertFalse(r.tempoSet)
+        XCTAssertEqual(keys.clicks.count, 1)
+        XCTAssertTrue(keys.typed.isEmpty, "nothing typed into whatever had focus")
+        XCTAssertFalse(keys.keys.contains(KeyCode.return))
+        XCTAssertTrue(r.tempoError?.contains("did not open for typing") ?? false, r.tempoError ?? "nil")
+        XCTAssertTrue(lines.contains { $0.contains("daw send:") && $0.contains("did not open for typing") }, lines.joined(separator: "\n"))
+        XCTAssertThrowsError(try AXDAWDriver.report(.logic, SendPayload(bpm: 97.5, key: nil), r, readBack: nil),
+                             "a tempo that was not set is a failed send") { e in
+            XCTAssertTrue("\(e)".contains("did not open for typing"), "the cap says why: \(e)")
+        }
+    }
+
+    /// Typed, but the display still shows the old tempo: a failed send, never "set".
+    func testLogicTypedTempoIsReadBack() {
+        let (app, tempo, _, _) = logic(tempoSettable: false)
+        let keys = FakeKeys()
+        logicEditor(app, tempo, keys, takes: false)
+        let r = AXSend.run(AXPlans.plan(.logic, bpm: 97.5, tonic: nil), runner: runner(app, keys))
+        XCTAssertFalse(r.tempoSet)
+        XCTAssertTrue(r.tempoError?.contains("reads 120") ?? false, r.tempoError ?? "nil")
     }
 
     func testLogicMissingKeyInMenuEscapesTheMenu() {

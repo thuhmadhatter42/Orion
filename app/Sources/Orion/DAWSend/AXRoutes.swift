@@ -72,7 +72,7 @@ enum AXPlans {
     static func logic(bpm: Double?, tonic: (pc: Int, minor: Bool)?) -> AXPlan {
         var p = AXPlan()
         let tempo = AXMatch(labels: ["Tempo", "Tempo display"]).helped("Indicates the playback or recording speed")
-        if let bpm { p.tempo = [[.typeInto(tempo, bpmText(bpm))]] }
+        if let bpm { p.tempo = [[.typeInto(tempo, bpmText(bpm), .tempo(bpm))]] }
         if let t = tonic {
             let keyDisplay = AXMatch(labels: ["Key Signature", "Key Signature display", "Key"]).helped("Indicates the key signature of the project")
             let names = KeyNames.names(t.pc, minor: t.minor)
