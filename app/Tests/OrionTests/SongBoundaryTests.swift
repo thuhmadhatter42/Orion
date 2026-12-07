@@ -39,8 +39,8 @@ final class SongBoundaryTests: XCTestCase {
     func testBoundaryStartsTheReadingOver() {
         var s = LiveSession()
         s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0)
-        s.feed(.boundary(LiveBoundary(reason: .audio)), now: t0 + 2)
+        s.feed(.reading(reading()))
+        s.feed(.boundary(LiveBoundary(reason: .audio)))
         XCTAssertEqual(s.state, .listening)
     }
 

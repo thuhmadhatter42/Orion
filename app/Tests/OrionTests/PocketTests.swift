@@ -96,7 +96,7 @@ final class PocketTests: XCTestCase {
         XCTAssertEqual(PocketState.shown(.analyzed([a, b]), live: .off, page: p), b)
         p.previous()
         XCTAssertEqual(PocketState.shown(.analyzed([a, b]), live: .off, page: p), a)
-        XCTAssertEqual(PocketState.shown(.done(a), live: .locked(b), page: p), b)
+        XCTAssertEqual(PocketState.shown(.done(a), live: .reading(b), page: p), b)
         XCTAssertNil(PocketState.shown(.idle, live: .listening, page: p))
     }
 

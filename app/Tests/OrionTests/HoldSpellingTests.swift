@@ -15,16 +15,16 @@ final class HoldSpellingTests: XCTestCase {
     func testHoldFreezesTheShownReadingAndReleaseJumpsToTheLiveOne() {
         var s = LiveSession()
         s.begin(why: "test")
-        s.feed(.reading(reading("Ebm")), now: t0)
+        s.feed(.reading(reading("Ebm")))
         XCTAssertTrue(s.setHold(true))
         XCTAssertTrue(s.isHeld)
-        s.feed(.reading(reading("Am", 90)), now: t0 + 2)
-        s.feed(.reading(reading("Am", 90)), now: t0 + 9)       // would lock underneath
+        s.feed(.reading(reading("Am", 90)))
+        s.feed(.reading(reading("Am", 90)))       // listening goes on underneath
         XCTAssertEqual(s.state, .reading(reading("Ebm")))      // still the frozen one
-        XCTAssertEqual(s.current, .locked(reading("Am", 90)))  // listening carried on
+        XCTAssertEqual(s.current, .reading(reading("Am", 90)))  // listening carried on
         XCTAssertTrue(s.setHold(false))
         XCTAssertFalse(s.isHeld)
-        XCTAssertEqual(s.state, .locked(reading("Am", 90)))    // straight to the current reading
+        XCTAssertEqual(s.state, .reading(reading("Am", 90)))    // straight to the current reading
     }
 
     func testHoldIsNeverAutomaticAndNeedsAReading() {
@@ -33,7 +33,7 @@ final class HoldSpellingTests: XCTestCase {
         s.begin(why: "test")
         XCTAssertFalse(s.setHold(true))                        // nothing to hold yet
         XCTAssertFalse(s.isHeld)
-        for i in 0..<5 { s.feed(.reading(reading()), now: t0 + Double(i) * 2) }
+        for _ in 0..<5 { s.feed(.reading(reading())) }
         XCTAssertFalse(s.isHeld)                               // a green lock never holds by itself
         XCTAssertTrue(s.toggleHold())
         XCTAssertTrue(s.isHeld)
@@ -44,25 +44,25 @@ final class HoldSpellingTests: XCTestCase {
     func testNewSongStopAndFailureTurnHoldOff() {
         var s = LiveSession()
         s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0)
+        s.feed(.reading(reading()))
         s.setHold(true)
-        s.feed(.reset, now: t0 + 1)                            // silence gap: new song
+        s.feed(.reset)                            // silence gap: new song
         XCTAssertFalse(s.isHeld)
         XCTAssertEqual(s.state, .listening)
 
-        s.feed(.reading(reading()), now: t0 + 2)
+        s.feed(.reading(reading()))
         s.setHold(true)
         s.begin(why: "test")                                              // New Song · Reset restarts the session
         XCTAssertFalse(s.isHeld)
 
-        s.feed(.reading(reading()), now: t0 + 3)
+        s.feed(.reading(reading()))
         s.setHold(true)
         s.end(why: "test")                                                // Stop Listening
         XCTAssertFalse(s.isHeld)
         XCTAssertEqual(s.state, .off)
 
         s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0 + 4)
+        s.feed(.reading(reading()))
         s.setHold(true)
         s.fail("x")
         XCTAssertFalse(s.isHeld)

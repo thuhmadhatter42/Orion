@@ -63,7 +63,7 @@ final class KeyChoiceTests: XCTestCase {
                     .done(read), live: .off, liveSource: "", page: p, factor: .one, lastAction: .download,
                     note: nil, reference: 440, onCycleTempo: nil) else { return XCTFail(given) }
                 XCTAssertEqual(r.keys.first?.0, want, given)
-                guard case .result(let l, _, _, _, _)? = Faceplate.liveReadout(.locked(read), source: "x", factor: .one)
+                guard case .result(let l, _, _, _, _)? = Faceplate.liveReadout(.reading(read), source: "x", factor: .one)
                 else { return XCTFail(given) }
                 XCTAssertEqual(l.keys.first?.0, want, given)
                 XCTAssertEqual(KeyWheel(keys: r.keys).name(pc, minor: minor), want, "wheel from \(given)")

@@ -162,7 +162,7 @@ final class BroadcastTests: XCTestCase {
 
     func testListenStoppingPostsNone() {
         let a = reading(file: LiveSession.songFile(1), name: "Listen")
-        bc.feed(state: .idle, live: .locked(a), page: Pager(), factor: .one, choice: nil)
+        bc.feed(state: .idle, live: .reading(a), page: Pager(), factor: .one, choice: nil)
         bc.feed(state: .idle, live: .off, page: Pager(), factor: .one, choice: nil)
         XCTAssertEqual(wire.infos.map { $0["source"] as? String }, ["listen", "none"])
     }

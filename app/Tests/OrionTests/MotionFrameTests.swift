@@ -146,7 +146,7 @@ final class MotionFrameTests: XCTestCase {
     /// The window readout moves its values (Motion.value) and crossfades its names (Motion.swap).
     @MainActor
     func testWindowReadoutAttachesValueAndSwapMotion() {
-        let box = Box(MotionFrameTests.state(.locked(MotionFrameTests.a)))
+        let box = Box(MotionFrameTests.state(.reading(MotionFrameTests.a)))
         let kinds = MotionFrameTests.motionKinds(WindowReadout(box: box))
         XCTAssertTrue(kinds.contains(.value), "the window readout does not animate its values")
         XCTAssertTrue(kinds.contains(.swap), "the window readout does not crossfade its names")
@@ -155,7 +155,7 @@ final class MotionFrameTests: XCTestCase {
     /// The menu-bar pocket likewise.
     @MainActor
     func testPocketReadoutAttachesValueAndSwapMotion() {
-        let box = Box(MotionFrameTests.state(.locked(MotionFrameTests.a), advanced: false))
+        let box = Box(MotionFrameTests.state(.reading(MotionFrameTests.a), advanced: false))
         let kinds = MotionFrameTests.motionKinds(PocketReadout(box: box))
         XCTAssertTrue(kinds.contains(.value), "the pocket does not animate its values")
         XCTAssertTrue(kinds.contains(.swap), "the pocket does not crossfade its names")

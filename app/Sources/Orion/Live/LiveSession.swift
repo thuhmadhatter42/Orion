@@ -48,23 +48,21 @@ enum LiveState: Equatable {
     case off
     /// Capture and analyzer starting, or running with nothing to say yet (or again, after a gap).
     case listening
-    /// A reading that may still change: amber when unsure, green when the key is confident.
+    /// A reading: amber when unsure, green when the key is confident (Lamp.of). Never frozen: the next
+    /// reading replaces it (J, 2026-11-01: songs change every two minutes); Hold is the button that stays put.
     case reading(Result)
-    /// Green for `LiveSession.lockAfter` seconds with the same key and a BPM. Never frozen: the
-    /// next reading still replaces it (J, 2026-11-01: songs change every two minutes, no hold).
-    case locked(Result)
     case failed(String)
 
     var isActive: Bool {
         switch self {
-        case .listening, .reading, .locked: return true
+        case .listening, .reading: return true
         case .off, .failed: return false
         }
     }
 
     var result: Result? {
         switch self {
-        case .reading(let r), .locked(let r): return r
+        case .reading(let r): return r
         default: return nil
         }
     }
@@ -74,7 +72,6 @@ enum LiveState: Equatable {
         switch self {
         case .listening: return .listening
         case .reading(let r): return Lamp.of(r.keys) ?? .listening
-        case .locked: return .locked
         case .off, .failed: return nil
         }
     }
@@ -85,7 +82,6 @@ enum LiveState: Equatable {
         switch self {
         case .listening: base = "LISTENING · \(source.uppercased())"
         case .reading(let r): base = Faceplate.confidenceLine(r.keys) ?? "LISTENING · \(source.uppercased())"
-        case .locked(let r): base = Faceplate.confidenceLine(r.keys) ?? "LOCKED"
         case .off, .failed: base = nil
         }
         guard held, let b = base, result != nil else { return base }
@@ -93,10 +89,9 @@ enum LiveState: Equatable {
     }
 }
 
-/// The readings as they come in: green-and-steady after `lockAfter` s of the same confident key
-/// (with a BPM), always following the audio, and start over after a gap. Pure logic; the clock is passed in.
+/// The readings as they come in: always following the audio, and start over after a gap or a boundary.
+/// Pure logic.
 struct LiveSession {
-    static let lockAfter: TimeInterval = 6
 
     /// The song being heard: a new number at every `begin` (Listen started, New Song, a gap, a
     /// boundary). Every reading heard in it carries `songFile` as its file, so whatever was set
@@ -118,9 +113,6 @@ struct LiveSession {
     /// Hold (J, 2026-11-01): a button, never automatic. While on, `state` is the reading that was
     /// shown when it went on; listening carries on underneath.
     private var frozen: LiveState?
-    private var greenKey: String?
-    private var greenSince: Date?
-    var lockAfter = LiveSession.lockAfter
 
     /// What is shown: the frozen reading while held, else the current one.
     var state: LiveState { frozen ?? current }
@@ -131,12 +123,12 @@ struct LiveSession {
     /// A new song: everything heard is dropped. `why` = what began it (the log's word).
     mutating func begin(why: String) {
         song += 1; songWhy = why
-        current = .listening; frozen = nil; greenKey = nil; greenSince = nil
+        current = .listening; frozen = nil
     }
-    mutating func end(why: String) { songWhy = why; current = .off; frozen = nil; greenKey = nil; greenSince = nil }
+    mutating func end(why: String) { songWhy = why; current = .off; frozen = nil }
     mutating func fail(_ message: String) {
         songWhy = "error: \(message)"
-        current = .failed(message); frozen = nil; greenKey = nil; greenSince = nil
+        current = .failed(message); frozen = nil
     }
 
     /// Hold on: freeze the reading on show. Hold off: jump to the current reading. False = nothing
@@ -152,7 +144,7 @@ struct LiveSession {
     @discardableResult
     mutating func toggleHold() -> Bool { setHold(!isHeld) }
 
-    mutating func feed(_ e: LiveEvent, now: Date = Date()) {
+    mutating func feed(_ e: LiveEvent) {
         guard current.isActive else { return }
         switch e {
         case .ready, .silence, .sound:   // the notice is the controller's, the reading stands
@@ -164,16 +156,6 @@ struct LiveSession {
         case .error(let m):
             fail(m)
         case .reading(let r):
-            if Lamp.of(r.keys) == .locked, r.bpm != nil, let key = r.keys.first?.0 {
-                if key != greenKey || greenSince == nil { greenKey = key; greenSince = now }
-                if let since = greenSince, now.timeIntervalSince(since) >= lockAfter {
-                    current = .locked(r)
-                    return
-                }
-            } else {
-                greenKey = nil
-                greenSince = nil
-            }
             current = .reading(r)
         }
     }
@@ -194,7 +176,7 @@ extension Faceplate {
             return .error(m, download: false, hint: liveRetryHint)
         case .listening:
             return .listening(status: notice ?? s.status(source: source) ?? "LISTENING")
-        case .reading(let r), .locked(let r):
+        case .reading(let r):
             let opts = ResultOptions(factor: factor, tuning: Tuning.meter(r.tuningCents, reference: reference),
                                      onCycleTempo: onCycleTempo,
                                      live: (s.lamp ?? .listening, notice ?? s.status(source: source, held: held) ?? "", source))
@@ -741,7 +723,6 @@ final class LiveController: ObservableObject {
         case .listening: return "listening" + lamp
         case .failed(let m): return "FAILED: \(m)"
         case .reading(let r): return "reading \(keys(r)) · bpm \(r.bpm ?? "-")" + lamp
-        case .locked(let r): return "locked \(keys(r)) · bpm \(r.bpm ?? "-")" + lamp
         }
     }
 
@@ -768,7 +749,7 @@ final class LiveController: ObservableObject {
             if case .sound(let db, let after) = e { soundBack(db: db, after: after) }
         }
         songs.observe(e)
-        session.feed(e, now: now())
+        session.feed(e)
         publish()
     }
 }
