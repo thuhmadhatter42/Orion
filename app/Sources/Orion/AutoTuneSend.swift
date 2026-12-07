@@ -15,10 +15,11 @@ extension AutoTuneSend {
     /// and Waves Tune Real-Time (the "Beat Key" preset), when installed. True = at least one took it.
     @discardableResult
     static func sendAll(key: String, referencePitch: Double) -> Bool {
-        let antares = write(key: key, referencePitch: referencePitch)
+        var antares = "ok"
+        do { try write(key: key, referencePitch: referencePitch) } catch { antares = "FAILED (\(error))" }
         let waves = WavesTuneSend.installed ? WavesTuneSend.write(key: key) : false
         AppLog.log("send to auto-tune \(key): antares \(antares), waves tune \(waves)")
-        return antares || waves
+        return antares == "ok" || waves
     }
 }
 

@@ -36,16 +36,18 @@ enum AutoTuneButton {
             return r
         }
         let ref = Tuning.refText(reference)
-        if AutoTuneSend.write(key: key, referencePitch: reference, to: url) {
-            let r = SendResult(ok: true, line: "Auto-Tune ← \(key) · A=\(ref)",
-                               detail: "wrote \(url.path) (key \(key), A=\(ref))")
-            FaceLog.send(token, what: "AUTO-TUNE", value: key, ok: true, outcome: r.detail)
+        do {
+            try AutoTuneSend.write(key: key, referencePitch: reference, to: url)
+        } catch {
+            // the writer's own reason, in both logs
+            let r = SendResult(ok: false, line: "Auto-Tune hand-off failed. See log.", detail: "\(error)")
+            FaceLog.send(token, what: "AUTO-TUNE", value: key, ok: false, outcome: r.detail)
+            PluginErrorLog.write(.autotuneSend, "SEND AUTO-TUNE \(key) failed: \(error)")
             return r
         }
-        let r = SendResult(ok: false, line: "Auto-Tune hand-off failed. See log.",
-                           detail: "could not write \(url.path) (the reason is the line above)")
-        FaceLog.send(token, what: "AUTO-TUNE", value: key, ok: false, outcome: r.detail)
-        PluginErrorLog.write(.autotuneSend, "SEND AUTO-TUNE \(key) failed: could not write \(url.path) (the reason is in plugin.log)")
+        let r = SendResult(ok: true, line: "Auto-Tune ← \(key) · A=\(ref)",
+                           detail: "wrote \(url.path) (key \(key), A=\(ref))")
+        FaceLog.send(token, what: "AUTO-TUNE", value: key, ok: true, outcome: r.detail)
         return r
     }
 }

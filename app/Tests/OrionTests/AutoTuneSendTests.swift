@@ -30,12 +30,34 @@ final class AutoTuneSendTests: XCTestCase {
         let dir = root.appendingPathComponent("Temp")
         let url = dir.appendingPathComponent("Auto-Key.handoff")
         defer { try? FileManager.default.removeItem(at: root) }
-        XCTAssertTrue(AutoTuneSend.write(key: "Ebm", referencePitch: 442.5, to: url))
-        XCTAssertTrue(AutoTuneSend.write(key: "F#", referencePitch: 440, to: url))
+        XCTAssertNoThrow(try AutoTuneSend.write(key: "Ebm", referencePitch: 442.5, to: url))
+        XCTAssertNoThrow(try AutoTuneSend.write(key: "F#", referencePitch: 440, to: url))
         let s = try String(contentsOf: url)
         XCTAssertTrue(s.contains("name=\"KeyClass\" val=\"6\"") && s.contains("name=\"KeyType\" val=\"0\""))
         XCTAssertTrue(s.contains("\r\n"))
         XCTAssertEqual(try FileManager.default.contentsOfDirectory(atPath: dir.path), ["Auto-Key.handoff"])
-        XCTAssertFalse(AutoTuneSend.write(key: "nope", referencePitch: 440, to: url))
+        XCTAssertThrowsError(try AutoTuneSend.write(key: "nope", referencePitch: 440, to: url)) { e in
+            XCTAssertTrue("\(e)".contains("\"nope\" is not a key"), "\(e)")
+        }
+    }
+
+    /// The failure carries its real reason to the caller (the app's AppLog line, the plug-in's beatkey.log line).
+    func testAWriteThatFailsSaysWhy() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("atk-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("a file, not a folder".utf8).write(to: root)
+        let url = root.appendingPathComponent("Temp/Auto-Key.handoff")
+        XCTAssertThrowsError(try AutoTuneSend.write(key: "C", referencePitch: 440, to: url)) { e in
+            let why = "\(e)"
+            XCTAssertTrue(why.contains(url.path) && why.count > url.path.count + 20, "names the file and the OS's reason: \(why)")
+        }
+    }
+
+    func testSendAllLogsTheReason() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        XCTAssertFalse(AutoTuneSend.sendAll(key: "nope", referencePitch: 440))
+        XCTAssertTrue(lines.contains { $0.contains("send to auto-tune nope") && $0.contains("is not a key") }, lines.joined(separator: "\n"))
     }
 }

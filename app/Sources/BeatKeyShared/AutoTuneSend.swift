@@ -25,13 +25,17 @@ public enum AutoTuneSend {
             + "</PROPERTIES>\r\n"
     }
 
-    /// Writes temp + rename in the same folder (the watcher never sees a half file).
-    /// false = not written; the reason is logged (SharedLog).
-    @discardableResult
-    public static func write(key: String, referencePitch: Double, to url: URL = handoffURL) -> Bool {
+    /// Why a hand-off was not written: one sentence naming the file and the OS's reason. The caller
+    /// logs it where its failures go (the app: AppLog; the plug-in: plugin.log + beatkey.log).
+    public struct WriteError: Error, CustomStringConvertible {
+        public let description: String
+    }
+
+    /// Writes temp + rename in the same folder (the watcher never sees a half file). Throws
+    /// WriteError with the real reason; nothing is logged here (the caller owns its one line).
+    public static func write(key: String, referencePitch: Double, to url: URL = handoffURL) throws {
         guard let k = KeyNames.parse(key) else {
-            SharedLog.log("auto-tune hand-off: \"\(key)\" is not a key it can take; nothing written")
-            return false
+            throw WriteError(description: "\"\(key)\" is not a key Auto-Tune can take; nothing written")
         }
         let text = contents(pitchClass: k.pitchClass, minor: k.minor, referencePitch: referencePitch)
         let dir = url.deletingLastPathComponent()
@@ -44,11 +48,9 @@ public enum AutoTuneSend {
             } else {
                 try FileManager.default.moveItem(at: tmp, to: url)
             }
-            return true
         } catch {
-            SharedLog.log("auto-tune hand-off write failed (\(url.path)): \(error)")
             try? FileManager.default.removeItem(at: tmp)
-            return false
+            throw WriteError(description: "could not write \(url.path): \((error as NSError).localizedDescription) (\((error as NSError).domain) \((error as NSError).code))")
         }
     }
 }

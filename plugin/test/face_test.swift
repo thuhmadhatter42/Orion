@@ -479,6 +479,9 @@ struct FaceTest {
         let atFail = AutoTuneButton.send(token: token, key: "C", to: blocker.appendingPathComponent("sub/Auto-Key.handoff"))
         fl = newAppLines(since)
         check(!atFail.ok && fl.count == 1 && fl[0].contains("] autotune-send: SEND AUTO-TUNE C failed"), "Auto-Tune failure: one beatkey.log line \(fl)")
+        // the line carries the writer's real reason (the path and the OS's words), not a pointer to another log
+        check(fl.count == 1 && fl[0].contains("could not write \(blocker.path)/sub/Auto-Key.handoff: ") && !fl[0].contains("reason is in plugin.log"),
+              "Auto-Tune failure line names why: \(fl)")
         since = appLog().count
         check(MidiOut.write(token: token, state: withBPM, in: blocker.appendingPathComponent("sub")) == nil, "drag wrote under a file")
         fl = newAppLines(since)
