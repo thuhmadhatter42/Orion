@@ -13,6 +13,7 @@
 #include "AAX.h"
 #include "AAX_CEffectParameters.h"
 #include "../shared/bkp.h"
+#include "beatkey_aax_chunk.h"
 
 /* BKP_MIDI=1 builds Beat Key MIDI (plan step 15) from the same sources: its own IDs, a local MIDI output node
  * in the context, and the notes from bkp_midi_process posted to it after each block. */
@@ -116,10 +117,9 @@ private:
 	bool mAudioSuite = false;
 	uint64_t mViewToken = 0;
 	double mRate = 0;
-	// GetChunkSize stages the bytes GetChunk then writes (the AAX interface makes both const)
-	mutable uint8_t mStaged[BKP_STATE_CAP];
-	mutable size_t mStagedLen = 0;
-	mutable bool mSized = false;
+	// GetChunkSize stages the bytes, the GetChunk paired with it takes them once (beatkey_aax_chunk.h; the AAX
+	// interface makes both const)
+	mutable BeatKeyAaxChunk mChunk;
 };
 
 /* The GUI (beatkey_aax_view.mm): an AAX_CEffectGUI hosting the face (bkp_view_create). */

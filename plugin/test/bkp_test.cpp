@@ -37,6 +37,7 @@
 #include <vector>
 
 #include "../shared/bkp.h"
+#include "../aax/beatkey_aax_chunk.h"
 
 extern "C" {
 void tw_arm(void);
@@ -826,6 +827,33 @@ void test_midi() {
     bkp_destroy(q);
 }
 
+// plugin F9: the AAX shim's size/get pairing (AAX_IACFEffectParameters.h: every GetChunkSize corresponds to the
+// following GetChunk).  BeatKeyAaxChunk is the shim's one owner of it; the AAX SDK is not needed to drive it.
+void test_aax_chunk() {
+    printf("== AAX chunk: one GetChunkSize, one GetChunk, on every save\n");
+    bkp_instance *a = make("TEST");
+    BeatKeyAaxChunk c;
+    const uint8_t *bytes = nullptr;
+    size_t n = 0;
+    CHECK(!c.take(&bytes, &n), "a GetChunk with no GetChunkSize before it served bytes");
+    bkp_set_pin(a, "Ebm");
+    const size_t first = c.stage(a);
+    CHECK(first > 0, "the first save staged nothing");
+    CHECK(c.take(&bytes, &n) && n == first && bytes != nullptr, "the paired GetChunk did not get the staged %zu bytes", first);
+    const std::vector<uint8_t> saved1(bytes, bytes + n);
+    CHECK(saved1 == save(a), "the first save is not the state");
+    // the bug: a second GetChunk with no fresh GetChunkSize served the first save's bytes as success
+    CHECK(!c.take(&bytes, &n), "a second GetChunk without its GetChunkSize was served the old bytes");
+    // the next save: the state changed, a fresh pair carries the new state, never the old one
+    bkp_set_pin(a, "C");
+    const size_t second = c.stage(a);
+    CHECK(second > 0 && c.take(&bytes, &n) && n == second, "the second pair failed");
+    const std::vector<uint8_t> saved2(bytes, bytes + n);
+    CHECK(saved2 == save(a) && saved2 != saved1, "the second save does not carry the new pin");
+    CHECK(!c.take(&bytes, &n), "the second pair was served twice");
+    bkp_destroy(a);
+}
+
 int main(int argc, char **argv) {
     if (argc < 3) {
         fprintf(stderr, "usage: bkp_test <weights.bkw> <scratch folder> [fail|passthru|tripwire|live|state|marker|clip|midi ...]\n");
@@ -847,7 +875,7 @@ int main(int argc, char **argv) {
     if (want("passthru")) test_passthru();
     if (want("tripwire")) test_tripwire();
     if (want("live")) test_live();
-    if (want("state")) test_state();
+    if (want("state")) { test_state(); test_aax_chunk(); }
     if (want("marker")) test_marker();
     if (want("clip")) test_clip();
     if (want("midi")) test_midi();

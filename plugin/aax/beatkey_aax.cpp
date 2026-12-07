@@ -254,14 +254,13 @@ AAX_Result BeatKeyAaxParameters::GetChunkSize(AAX_CTypeID iChunkID, uint32_t* oS
 		*oSize = 0;
 		return AAX_ERROR_INVALID_CHUNK_ID;
 	}
-	mStagedLen = bkp_state_save(mInst, mStaged, sizeof mStaged);
-	mSized = mStagedLen > 0;
-	if (!mSized) {
+	const size_t n = mChunk.stage(mInst);
+	if (n == 0) {
 		*oSize = 0;
 		bkp_log(mInst, "AAX chunk size: the state could not be made (logged above); nothing saved");
 		return AAX_ERROR_INCORRECT_CHUNK_SIZE;
 	}
-	*oSize = static_cast<uint32_t>(mStagedLen);
+	*oSize = static_cast<uint32_t>(n);
 	return AAX_SUCCESS;
 }
 
@@ -274,16 +273,19 @@ AAX_Result BeatKeyAaxParameters::GetChunk(AAX_CTypeID iChunkID, AAX_SPlugInChunk
 	if (iChunkID != kBeatKeyAaxChunkID) {
 		return AAX_ERROR_INVALID_CHUNK_ID;
 	}
-	if (!mSized) {
-		// the host's buffer size is only known from a GetChunkSize: without one, nothing is written
-		bkp_log(mInst, "AAX save REFUSED: the host asked for the chunk without asking its size first; state not saved");
+	const uint8_t* bytes = nullptr;
+	size_t n = 0;
+	if (!mChunk.take(&bytes, &n)) {
+		// every GetChunk pairs with the GetChunkSize before it (the AAX contract): the host's buffer size is only
+		// known from that call, and bytes staged for an earlier save are never served again
+		bkp_log(mInst, "AAX save REFUSED: the host asked for the chunk without a GetChunkSize since the last save; state not saved");
 		return AAX_ERROR_INCORRECT_CHUNK_SIZE;
 	}
 	oChunk->fVersion = kBeatKeyAaxChunkVersion;
 	std::memset(oChunk->fName, 0, sizeof oChunk->fName);
 	std::strncpy(reinterpret_cast<char*>(oChunk->fName), "Beat Key state", sizeof oChunk->fName - 1);
-	oChunk->fSize = static_cast<int32_t>(mStagedLen);
-	std::memcpy(oChunk->fData, mStaged, mStagedLen);
+	oChunk->fSize = static_cast<int32_t>(n);
+	std::memcpy(oChunk->fData, bytes, n);
 	return AAX_SUCCESS;
 }
 
