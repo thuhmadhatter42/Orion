@@ -134,9 +134,10 @@ enum PocketFooter {
     /// The plate's width less its padding.
     static let usable: CGFloat = Pocket.width - Theme.S.l * 2
     static let chipTitles = ["SETTINGS", "HELP", openTitle]
-    /// The chips, the gaps between them and the spacer's minimum.
+    /// The chips, the HStack spacings (one per pair of children: the chips and the Spacer) and the
+    /// Spacer's minimum.
     static var width: CGFloat {
-        chipTitles.map { FooterChip.width($0) }.reduce(0, +) + gap * CGFloat(chipTitles.count - 1)
+        chipTitles.map { FooterChip.width($0) }.reduce(0, +) + gap * CGFloat(chipTitles.count) + gap
     }
     static let fits: Bool = {
         let w = width

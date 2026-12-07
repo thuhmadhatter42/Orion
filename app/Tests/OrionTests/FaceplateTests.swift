@@ -105,6 +105,9 @@ final class FaceplateTests: XCTestCase {
         XCTAssertEqual(PocketFooter.usable, 344)
         XCTAssertTrue(PocketFooter.fits)
         XCTAssertLessThanOrEqual(PocketFooter.width, PocketFooter.usable)
+        // the row is SETTINGS, HELP, Spacer(min gap), OPEN: three HStack spacings plus the spacer's minimum
+        let chips = PocketFooter.chipTitles.map { FooterChip.width($0) }.reduce(0, +)
+        XCTAssertEqual(PocketFooter.width, chips + PocketFooter.gap * 4)
         for t in PocketFooter.chipTitles {
             XCTAssertEqual(FooterChip.width(t), FooterChip.textWidth(t) + FooterChip.padding * 2, t)
         }
