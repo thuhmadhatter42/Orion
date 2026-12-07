@@ -22,15 +22,12 @@ enum Theme {
     /// `desk`) the Mini follow it (J 2026-11-19: "the face plate grey is too light grey": about
     /// 20% darker than 0x232326 / 0x191a1c / 0x131315).
     /// The greys themselves are BeatKeyShared's `PlateGrey` (one copy with the plug-in's face).
-    static let plateTop = PlateGrey.top
-    static let plateMid = PlateGrey.mid
-    static let plateBottom = PlateGrey.bottom
     /// The plate's body: top, middle at 40%, bottom.
     static var plateBody: LinearGradient { PlateGrey.body }
 
     /// The window around the plate: the mockup page's radial background; it starts at the plate's bottom grey.
     static let desk = RadialGradient(
-        gradient: Gradient(stops: [.init(color: plateBottom, location: 0),
+        gradient: Gradient(stops: [.init(color: PlateGrey.bottom, location: 0),
                                    .init(color: hex(0x08080a), location: 0.65),
                                    .init(color: hex(0x030304), location: 1)]),
         center: UnitPoint(x: 0.5, y: 0.3), startRadius: 0, endRadius: 420)

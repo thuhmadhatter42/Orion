@@ -15,16 +15,6 @@ final class MotionTests: XCTestCase {
 
     // MARK: the counting number
 
-    func testInterpolateRunsFromAToB() {
-        XCTAssertEqual(NumberTween.interpolate(40, 60, 0), 40)
-        XCTAssertEqual(NumberTween.interpolate(40, 60, 1), 60)
-        XCTAssertEqual(NumberTween.interpolate(40, 60, 0.5), 50)
-        XCTAssertEqual(NumberTween.interpolate(60, 40, 0.25), 55)
-        // clamped: an overshooting curve never shows a number past the target
-        XCTAssertEqual(NumberTween.interpolate(40, 60, 1.3), 60)
-        XCTAssertEqual(NumberTween.interpolate(40, 60, -0.2), 40)
-    }
-
     func testCountingNumberShowsTheNearestWholeNumber() {
         XCTAssertEqual(NumberTween.text(41.6, suffix: "%"), "42%")
         XCTAssertEqual(NumberTween.text(41.4, suffix: "%"), "41%")
@@ -38,7 +28,7 @@ final class MotionTests: XCTestCase {
         var m = CountingNumber(value: 64, suffix: "%")
         XCTAssertEqual(m.animatableData, 64)
         // SwiftUI sets animatableData every frame; the shown text follows it
-        m.animatableData = NumberTween.interpolate(64, 71, 0.5)
+        m.animatableData = 67.5
         XCTAssertEqual(m.value, 67.5)
         XCTAssertEqual(NumberTween.text(m.value, suffix: m.suffix), "68%")
     }
@@ -46,7 +36,7 @@ final class MotionTests: XCTestCase {
     /// Every frame between two readings reads as a whole number on the way, in order, never jumping
     /// past the target (what the percentages do between 64 % and 71 %).
     func testFramesBetweenTwoReadingsCountInOrder() {
-        let frames = stride(from: 0.0, through: 1.0, by: 0.1).map { NumberTween.whole(NumberTween.interpolate(64, 71, $0)) }
+        let frames = stride(from: 0.0, through: 1.0, by: 0.1).map { NumberTween.whole(64 + (71 - 64) * $0) }   // SwiftUI's linear frames
         XCTAssertEqual(frames.first, 64)
         XCTAssertEqual(frames.last, 71)
         XCTAssertEqual(frames, frames.sorted())

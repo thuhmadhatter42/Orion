@@ -5,12 +5,6 @@ import SwiftUI
 
 /// A number counting from one reading to the next (pure, so it can be tested).
 enum NumberTween {
-    /// The value `t` (0...1) of the way from `a` to `b`.
-    static func interpolate(_ a: Double, _ b: Double, _ t: Double) -> Double {
-        let f = min(max(t, 0), 1)
-        return a + (b - a) * f
-    }
-
     /// What a counting number shows mid-flight: the nearest whole number (so 41.6 reads "42"), no
     /// "-0", never NaN.
     static func whole(_ v: Double) -> Int {
