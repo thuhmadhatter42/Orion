@@ -64,7 +64,7 @@ struct OrionApp: App {
                     Button("Clear Menu") { recents.clear() }
                 }
                 .disabled(recents.readings.isEmpty)
-                ExportMidiMenuItem(engine: engine)
+                ExportMidiMenuItem(engine: engine, live: live, model: model)
             }
             CommandMenu("Reading") {
                 Button(live.state.isActive ? "Stop Listening" : "Start Listening") { toggleListening() }   // the computed closure, run now
@@ -87,9 +87,9 @@ struct OrionApp: App {
                     }
                     Button("Custom…") { if let hz = ReferencePrompt.ask(current: tuning.reference) { tuning.reference = hz } }
                 }
-                SendToAutoTuneMenuItem(engine: engine, tuning: tuning)
+                SendToAutoTuneMenuItem(engine: engine, live: live, model: model, tuning: tuning)
                 Button("Half / Double Tempo") { model.tempoFactor = model.tempoFactor.next }
-                DAWSendMenuItems(engine: engine, shortcuts: shortcuts)
+                DAWSendMenuItems(engine: engine, live: live, model: model, shortcuts: shortcuts)
             }
             // View menu: Advanced Mode (orra-parity §2.1) and the readout's accessibility switch (plan 5.1)
             CommandGroup(before: .toolbar) {
@@ -195,7 +195,7 @@ struct OrionApp: App {
             settings: rename, asker: RenamePrompt(),
             item: { r in
                 var factor = TempoFactor.one
-                if case .analyzed(let rs) = e.state, !rs.isEmpty, rs[min(max(m.pager.index, 0), rs.count - 1)].file == r.file {
+                if let f = e.state.fileReading(page: m.pager.index), f.index != nil, f.result.file == r.file {
                     factor = m.tempoFactor
                 }
                 return RenameItem.make(r, choice: SpellingSettings.shared.manualKey, factor: factor)

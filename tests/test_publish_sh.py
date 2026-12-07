@@ -29,6 +29,12 @@ case "$name $*" in
     echo "release not found" >&2; exit 1 ;;
   "gh release create"*) exit 0 ;;
   "scp "*) exit 0 ;;
+  "curl "*appcast.xml*)
+    [ -n "${STUB_FEED_DOWN:-}" ] && exit 22
+    fv=${STUB_FEED_V:-9.8.7}
+    printf '<rss><channel><item><sparkle:version>%s</sparkle:version><enclosure url="https://github.com/thuhmadhatter42/Orion/releases/download/Beat-Key-%s/Beat-Key-%s.pkg" sparkle:installationType="package" /></item></channel></rss>' "$fv" "$fv" "$fv"
+    exit 0 ;;
+  "curl "*Beat-Key-*.pkg*) printf '%s' "${STUB_ENCLOSURE_HTTP:-200}"; exit 0 ;;
   "curl "*) printf '%s' "${STUB_HTTP:-303}"; exit 0 ;;
   "ssh-rc js-mac-pro true") [ -n "${STUB_SERVER_DOWN:-}" ] && exit 255; exit 0 ;;
   "ssh-rc js-mac-pro test ! -e"*.pkg) [ -n "${STUB_PKG_ON_SERVER:-}" ] && exit 1; exit 0 ;;
@@ -57,6 +63,7 @@ class PublishShTest(unittest.TestCase):
         shutil.copy(ROOT / "tools" / "publish.sh", self.tmp / "tools" / "publish.sh")
         (self.tmp / "VERSION").write_text(V + "\n")
         (self.tmp / "app" / "build").mkdir(parents=True)
+        shutil.copy(ROOT / "app" / "Info.plist", self.tmp / "app" / "Info.plist")  # SUFeedURL
         (self.tmp / "app" / "build" / f"Beat-Key-{V}.pkg").write_text("pkg")
         (self.tmp / "app" / "build" / "appcast.xml").write_text(APPCAST.format(v=V))
         self.bin = self.tmp / "stubbin"
@@ -180,6 +187,27 @@ class PublishShTest(unittest.TestCase):
 
     def test_c_wrong_version_in_json(self):
         self.final_fails("expected version 9.8.7", STUB_JSON='{"version": "9.8.6"}')
+
+    def test_c_feed_checked_after_release(self):
+        r, out, calls = self.run_publish()
+        self.assertEqual(r.returncode, 0, out)
+        rel = next(i for i, c in enumerate(calls) if c.startswith("gh release create"))
+        feed = [i for i, c in enumerate(calls)
+                if c.startswith("curl") and "releases/latest/download/appcast.xml" in c]
+        self.assertTrue(feed and feed[0] > rel, calls)
+        encl = [c for c in calls if c.startswith("curl") and f"download/Beat-Key-{V}/Beat-Key-{V}.pkg" in c]
+        self.assertTrue(encl, calls)
+        self.assertIn("Sparkle feed names", out)
+
+    def test_c_feed_names_old_version(self):
+        # the release is not "latest" (or the appcast asset is stale): installed copies never see it
+        self.final_fails("Sparkle feed", STUB_FEED_V="9.8.6")
+
+    def test_c_feed_unreachable(self):
+        self.final_fails("could not read the Sparkle feed", STUB_FEED_DOWN="1")
+
+    def test_c_enclosure_not_200(self):
+        self.final_fails("answered 404, expected 200", STUB_ENCLOSURE_HTTP="404")
 
     def test_publish_step_failure_names_state(self):
         # scp failing mid-publish: tag and pushes done, pkg step reported as the one in progress

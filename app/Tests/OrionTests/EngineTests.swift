@@ -150,7 +150,7 @@ final class EngineTests: XCTestCase {
     }
 
     func testYtDlpEnvironmentIsPathAndHomeOnly() {
-        let env = rt().environment()
+        let env = rt().environment
         XCTAssertEqual(Set(env.keys), ["PATH", "HOME"], "no Python, no helper variables")
         // the App Support yt-dlp first, then the bundled tools (ffmpeg for --extract-audio)
         XCTAssertEqual(env["PATH"], "/S/Orion/bin:/R/runtime/arm64/bin:/usr/bin:/bin")
@@ -158,7 +158,7 @@ final class EngineTests: XCTestCase {
 
     func testLegacyBinOnArm64Macos11() {
         XCTAssertEqual(rt(os: 11).binDir.path, "/R/runtime/arm64/bin-legacy")
-        XCTAssertTrue(rt(os: 11).environment()["PATH"]!.contains("/R/runtime/arm64/bin-legacy:"))
+        XCTAssertTrue(rt(os: 11).environment["PATH"]!.contains("/R/runtime/arm64/bin-legacy:"))
         XCTAssertEqual(rt(os: 12).binDir.path, "/R/runtime/arm64/bin")
         XCTAssertEqual(rt(arch: "x86_64", os: 11).binDir.path, "/R/runtime/x86_64/bin")
     }

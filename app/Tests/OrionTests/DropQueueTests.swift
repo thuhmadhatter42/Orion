@@ -42,6 +42,40 @@ final class DropQueueTests: XCTestCase {
         XCTAssertEqual(rs.map(\.name), ["a.wav", "b.wav"])
     }
 
+    /// A dropped folder that cannot be listed is logged (no path: the domain and code), not silently empty.
+    func testAnUnreadableDroppedFolderIsLogged() throws {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("a.wav"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        XCTAssertEqual(Faceplate.expandFolders([dir]), [])
+        XCTAssertTrue(lines.contains { $0.contains("dropped folder could not be listed") }, lines.joined(separator: "\n"))
+        XCTAssertFalse(lines.contains { $0.contains(dir.lastPathComponent) }, "never a file name in the log")
+    }
+
+    /// The engine's state line in beatkey.log (sent by REPORT) names the state kind and counts, never a file path.
+    func testEngineStateLogLineHasNoFilePaths() {
+        let file = URL(fileURLWithPath: "/Users/someone/Music/Private Beat.wav")
+        let read = Result(file: file, name: "Private Beat.wav", bpm: "120", keys: [("Cm", 80)], bpmExact: 120)
+        let none = Result(file: file, name: "Private Beat.wav", bpm: nil, keys: [])
+        for s: ViewState in [.done(read), .analyzed([read, none, read])] {
+            XCTAssertFalse(s.logLine.contains("/Users"), s.logLine)
+            XCTAssertFalse(s.logLine.contains("Private"), s.logLine)
+        }
+        XCTAssertEqual(ViewState.done(read).logLine, "done: 1 reading (bpm, 1 key)")
+        XCTAssertEqual(ViewState.analyzed([read, none, read]).logLine, "analyzed: 3 files, 2 with a reading")
+        XCTAssertEqual(ViewState.working(stage: "analyzing").logLine, "working: analyzing")
+        XCTAssertEqual(ViewState.needsLogin(LoginPrompt(url: "https://youtu.be/x", reason: "age")).logLine, "needs login (age)")
+        XCTAssertEqual(ViewState.idle.logLine, "idle")
+    }
+
     func testIdleSubmitStartsAtOnce() {
         let f = FakeLauncher()
         let e = Engine(runtime: rt(), jobs: f)
@@ -184,6 +218,21 @@ final class DropQueueTests: XCTestCase {
         var got: [String] = []
         Intake.handler = { files in got = files.map { $0.lastPathComponent }; return true }
         XCTAssertEqual(got, ["a.wav", "b.wav"], "the second open must not replace the first")
+    }
+
+    /// Files held during launch that the window then refuses are logged and beeped, never dropped silently.
+    func testARefusedLaunchFlushIsLogged() throws {
+        let fm = FileManager.default
+        let dir = fm.temporaryDirectory.appendingPathComponent("orion-wait-\(UUID().uuidString)")
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        var lines: [String] = []
+        defer { try? fm.removeItem(at: dir); Intake.handler = nil; AppLog.sink = nil }
+        fm.createFile(atPath: dir.appendingPathComponent("a.wav").path, contents: Data([0]))
+        Intake.handler = nil
+        _ = Intake.receive([dir.appendingPathComponent("a.wav")], via: "open with")
+        AppLog.sink = { lines.append($0) }
+        Intake.handler = { _ in false }
+        XCTAssertTrue(lines.contains { $0.contains("ERROR") && $0.contains("held") && $0.contains("1 file") }, lines.joined(separator: "\n"))
     }
 
     /// The only `onDrop(of:` in the app is Intake's one modifier; every surface calls that.

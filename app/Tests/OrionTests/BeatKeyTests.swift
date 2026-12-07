@@ -171,6 +171,22 @@ final class BeatKeyTests: XCTestCase {
         XCTAssertEqual(rep.line, Doctor.permissionHint.uppercased())
     }
 
+    /// Every failing tool is logged with its exit status and output (only the first one reaches the LCD).
+    func testDoctorLogsEveryFailingTool() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let r = FakeRunner(); r.answers["yt-dlp --version"] = [(0, "1")]
+        r.answers["ffmpeg -version"] = [(134, "dyld: Library not loaded: libx")]
+        r.answers["ffprobe -version"] = [(1, "Killed: 9")]
+        let rep = doctor(r, writable: false).run { _ in }
+        XCTAssertEqual(rep.line, "FFMPEG WON'T RUN · REINSTALL BEAT KEY")
+        let log = lines.joined(separator: "\n")
+        XCTAssertTrue(log.contains("doctor: ffmpeg -version exited 134") && log.contains("Library not loaded"), log)
+        XCTAssertTrue(log.contains("doctor: ffprobe -version exited 1") && log.contains("Killed: 9"), log)
+        XCTAssertTrue(log.contains("doctor: the downloads folder is not writable"), log)
+    }
+
     func testDoctorStageTextAndLights() {
         XCTAssertEqual(Faceplate.stageText("doctor-ytdlp"), "DOCTOR · YT-DLP")
         XCTAssertEqual(Faceplate.stageText("doctor-ffmpeg"), "DOCTOR · FFMPEG")

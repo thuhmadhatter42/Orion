@@ -96,8 +96,28 @@ final class PocketTests: XCTestCase {
         XCTAssertEqual(PocketState.shown(.analyzed([a, b]), live: .off, page: p), b)
         p.previous()
         XCTAssertEqual(PocketState.shown(.analyzed([a, b]), live: .off, page: p), a)
-        XCTAssertEqual(PocketState.shown(.done(a), live: .locked(b), page: p), b)
+        XCTAssertEqual(PocketState.shown(.done(a), live: .reading(b), page: p), b)
         XCTAssertNil(PocketState.shown(.idle, live: .listening, page: p))
+    }
+
+    /// ONE pick of the file reading (ViewState.fileReading) for the popover, the LCD, the menu bar and Rename:
+    /// the finished download, or the analysed file paged to, clamped at both ends.
+    func testFileReadingIsPickedOnceAndClamped() {
+        let a = result(), b = result([("Am", 80)])
+        XCTAssertEqual(ViewState.done(a).fileReading(page: 5)?.result, a)
+        XCTAssertNil(ViewState.done(a).fileReading(page: 5)?.index, "a download has no page")
+        XCTAssertEqual(ViewState.analyzed([a, b]).fileReading(page: 9)?.result, b)
+        XCTAssertEqual(ViewState.analyzed([a, b]).fileReading(page: -3)?.result, a)
+        XCTAssertEqual(ViewState.analyzed([a, b]).fileReading(page: -3)?.index, 0)
+        XCTAssertNil(ViewState.analyzed([]).fileReading(page: 0))
+        XCTAssertNil(ViewState.idle.fileReading(page: 0))
+        // the LCD's readout used to clamp only the top: a negative page now reads the first file there too
+        var p = Pager()
+        p.reset(count: 2)
+        let readout = Faceplate.readout(.analyzed([a, b]), live: .off, liveSource: "", page: p, factor: .one,
+                                        lastAction: .analyze, note: nil, reference: 440, onCycleTempo: nil)
+        guard case .result(let shown, _, false, _, _) = readout else { return XCTFail("\(readout)") }
+        XCTAssertEqual(shown, b.respelled())
     }
 
     func testIdleStatusItemShowsNoOldReading() {

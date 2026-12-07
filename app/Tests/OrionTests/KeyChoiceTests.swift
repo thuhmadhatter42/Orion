@@ -59,12 +59,11 @@ final class KeyChoiceTests: XCTestCase {
                                   keys: [(given, 80), ("C", 10)], bpmExact: 120)
                 XCTAssertEqual(MenuBarReadout.of(read, choice: nil).text, "\(want) 120.0", given)
                 XCTAssertEqual(PocketState.shown(.done(read), live: .off, page: p)?.keys.first?.0, want, given)
-                XCTAssertEqual(MidiExport.current(.done(read))?.keys.first?.0, want, given)
                 guard case .result(let r, _, _, _, _) = Faceplate.readout(
                     .done(read), live: .off, liveSource: "", page: p, factor: .one, lastAction: .download,
                     note: nil, reference: 440, onCycleTempo: nil) else { return XCTFail(given) }
                 XCTAssertEqual(r.keys.first?.0, want, given)
-                guard case .result(let l, _, _, _, _)? = Faceplate.liveReadout(.locked(read), source: "x", factor: .one)
+                guard case .result(let l, _, _, _, _)? = Faceplate.liveReadout(.reading(read), source: "x", factor: .one)
                 else { return XCTFail(given) }
                 XCTAssertEqual(l.keys.first?.0, want, given)
                 XCTAssertEqual(KeyWheel(keys: r.keys).name(pc, minor: minor), want, "wheel from \(given)")

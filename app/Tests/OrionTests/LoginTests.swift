@@ -72,6 +72,23 @@ final class LoginTests: XCTestCase {
         XCTAssertFalse(text.contains("BAD"))
     }
 
+    /// A saved login that could not be deleted is still a login: the failure is logged (no file = nothing to say).
+    func testAFailedLoginDeleteIsLogged() throws {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let dir = tmp.appendingPathComponent("locked")
+        let f = CookieFile(url: dir.appendingPathComponent("youtube-cookies.txt"))
+        f.delete()
+        XCTAssertTrue(lines.isEmpty, lines.joined(separator: "\n"))
+        try f.write([cookie(".youtube.com", "ONE")])
+        try FileManager.default.setAttributes([.posixPermissions: 0o500], ofItemAtPath: dir.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: dir.path) }
+        f.delete()
+        XCTAssertTrue(f.exists)
+        XCTAssertTrue(lines.contains { $0.contains("ERROR") && $0.contains("YouTube login") }, lines.joined(separator: "\n"))
+    }
+
     func testWriteIsOwnerOnlyAndReplaces() throws {
         let f = CookieFile(url: tmp.appendingPathComponent("sub/youtube-cookies.txt"))
         XCTAssertFalse(f.exists)

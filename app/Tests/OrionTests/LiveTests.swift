@@ -39,68 +39,43 @@ final class LiveTests: XCTestCase {
         XCTAssertNil(LiveEvent.parse(line: #"{"stage":"done"}"#, song: LiveSession.songFile(1)))
     }
 
-    // MARK: 3.3 auto-lock and start over
+    // MARK: 3.3 following the audio and start over
 
-    func testAutoLocksAfterSixSecondsOfTheSameConfidentKey() {
+    /// A confident key is green at once (the lamp is Lamp.of, one threshold); the next reading replaces it
+    /// (never frozen: J, 2026-11-01). The 6-second "locked" state did nothing different and is gone.
+    func testConfidentKeyIsGreenAndTheNextReadingReplacesIt() {
         var s = LiveSession()
         s.begin(why: "test")
         XCTAssertEqual(s.state, .listening)
-        s.feed(.reading(reading()), now: t0)
+        s.feed(.reading(reading()))
         XCTAssertEqual(s.state, .reading(reading()))
-        s.feed(.reading(reading()), now: t0 + 4)
-        XCTAssertEqual(s.state.lamp, .locked)               // green, not yet held
-        guard case .reading = s.state else { return XCTFail() }
-        s.feed(.reading(reading()), now: t0 + 6)
-        XCTAssertEqual(s.state, .locked(reading()))
-        // never held: a new key replaces it at once (J, 2026-11-01)
-        s.feed(.reading(reading("Am", 90)), now: t0 + 8)
-        XCTAssertEqual(s.state, .reading(reading("Am", 90)))
-    }
-
-    func testUnsureOrChangedKeyRestartsTheClock() {
-        var s = LiveSession()
-        s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0)
-        s.feed(.reading(reading("Ebm", 50)), now: t0 + 2)  // amber
+        XCTAssertEqual(s.state.lamp, .locked)
+        s.feed(.reading(reading("Ebm", 50)))
         XCTAssertEqual(s.state.lamp, .unsure)
-        s.feed(.reading(reading()), now: t0 + 4)
-        s.feed(.reading(reading()), now: t0 + 8)
-        guard case .reading = s.state else { return XCTFail("locked too early") }
-        s.feed(.reading(reading("F#", 80)), now: t0 + 10)  // another key
-        s.feed(.reading(reading("F#", 80)), now: t0 + 14)
-        guard case .reading = s.state else { return XCTFail("locked on a fresh key too early") }
-        s.feed(.reading(reading("F#", 80)), now: t0 + 16)
-        XCTAssertEqual(s.state, .locked(reading("F#", 80)))
-    }
-
-    func testNoLockWithoutABpm() {
-        var s = LiveSession()
-        s.begin(why: "test")
-        s.feed(.reading(reading(bpm: nil)), now: t0)
-        s.feed(.reading(reading(bpm: nil)), now: t0 + 10)
-        guard case .reading = s.state else { return XCTFail() }
+        s.feed(.reading(reading("Am", 90)))
+        XCTAssertEqual(s.state, .reading(reading("Am", 90)))
     }
 
     func testGapStartsOver() {
         var s = LiveSession()
         s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0)
-        s.feed(.reading(reading()), now: t0 + 6)
-        XCTAssertEqual(s.state, .locked(reading()))
-        s.feed(.reset, now: t0 + 10)
+        s.feed(.reading(reading()))
+        s.feed(.reading(reading()))
+        XCTAssertEqual(s.state, .reading(reading()))
+        s.feed(.reset)
         XCTAssertEqual(s.state, .listening)
-        s.feed(.reading(reading("Am", 90)), now: t0 + 12)
+        s.feed(.reading(reading("Am", 90)))
         XCTAssertEqual(s.state, .reading(reading("Am", 90)))   // the clock started over too
     }
 
     func testErrorsAndOffIgnoreReadings() {
         var s = LiveSession()
-        s.feed(.reading(reading()), now: t0)
+        s.feed(.reading(reading()))
         XCTAssertEqual(s.state, .off)
         s.begin(why: "test")
-        s.feed(.error("boom"), now: t0)
+        s.feed(.error("boom"))
         XCTAssertEqual(s.state, .failed("boom"))
-        s.feed(.reading(reading()), now: t0)
+        s.feed(.reading(reading()))
         XCTAssertEqual(s.state, .failed("boom"))
     }
 
@@ -109,7 +84,6 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(LiveState.listening.status(source: "System Audio"), "LISTENING · SYSTEM AUDIO")
         XCTAssertEqual(LiveState.reading(reading("Cm", 41)).lamp, .unsure)
         XCTAssertEqual(LiveState.reading(reading()).status(source: "x"), "LOCKED 85%")
-        XCTAssertEqual(LiveState.locked(reading()).status(source: "x"), "LOCKED 85%")
         XCTAssertNil(LiveState.off.lamp)
         XCTAssertFalse(LiveState.failed("x").isActive)
     }
@@ -119,7 +93,7 @@ final class LiveTests: XCTestCase {
         guard case .listening(let status)? = Faceplate.liveReadout(.listening, source: "Mic", factor: .one)
         else { return XCTFail() }
         XCTAssertEqual(status, "LISTENING · MIC")
-        guard case .result(let r, nil, false, nil, let o)? = Faceplate.liveReadout(.locked(reading()), source: "Mic", factor: .double)
+        guard case .result(let r, nil, false, nil, let o)? = Faceplate.liveReadout(.reading(reading()), source: "Mic", factor: .double)
         else { return XCTFail() }
         XCTAssertEqual(r, reading())
         XCTAssertEqual(o.factor, .double)
@@ -135,7 +109,7 @@ final class LiveTests: XCTestCase {
     func testMenuBarWhileListening() {
         XCTAssertNil(MenuBarReadout.of(live: .off, source: "x", factor: .one))
         XCTAssertEqual(MenuBarReadout.of(live: .listening, source: "Mic", factor: .one)?.lamp, .listening)
-        let m = MenuBarReadout.of(live: .locked(reading()), source: "Mic", factor: .one)
+        let m = MenuBarReadout.of(live: .reading(reading()), source: "Mic", factor: .one)
         XCTAssertEqual(m?.text, "Ebm 128.0")
         XCTAssertEqual(m?.lamp, .locked)
         XCTAssertEqual(MenuBarReadout.of(live: .reading(reading("Cm", 41)), source: "Mic", factor: .one)?.lamp, .unsure)
@@ -164,6 +138,22 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(again.source, .input(uid: "u1", channel: 2))
         XCTAssertEqual(again.gap, 5)
         XCTAssertEqual(LiveSettings(defaults: defaults()).gap, 3)
+    }
+
+    /// One rule for the gap (11-10 1-core #9): a saved value the picker does not offer is refused and
+    /// logged, never clamped into a value nobody chose.
+    func testASavedGapThePickerDoesNotOfferIsRefusedAndLogged() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let d = defaults()
+        d.set(25.0, forKey: LiveSettings.gapKey)
+        XCTAssertEqual(LiveSettings(defaults: d).gap, LiveSettings.defaultGap)
+        XCTAssertTrue(lines.contains { $0.contains("gap 25") && $0.contains("not one of") }, lines.joined(separator: "\n"))
+        for g in LiveSettings.gaps {
+            d.set(g, forKey: LiveSettings.gapKey)
+            XCTAssertEqual(LiveSettings(defaults: d).gap, g)
+        }
     }
 
     func testSourceNames() {
@@ -262,8 +252,10 @@ final class LiveTests: XCTestCase {
     final class FakePipe: LivePipe {
         var written = 0
         var closed = false
+        var newSongs = 0
         func write(_ samples: [Float]) { written += samples.count }
         func close() { closed = true }
+        func newSong() { newSongs += 1 }
     }
 
     final class FakeCapture: AudioCapture {
@@ -324,9 +316,10 @@ final class LiveTests: XCTestCase {
         a.cancel(); b.cancel()
     }
 
-    /// New Song: a locked reading is dropped at once, a fresh analyzer and capture start, the lamp
-    /// goes back to red LISTENING. With Listen off it does nothing.
-    func testNewSongResetsALock() {
+    /// New Song (11-10 1-core #3): the analyzer is told to start over (the control channel the player
+    /// title already uses); capture and analyzer keep running. The reading drops at once, the old
+    /// song's readings still in flight are not shown, and the analyzer's answer is not a second song.
+    func testNewSongSignalsTheAnalyzerWithoutARestart() {
         var pipes: [FakePipe] = [], caps: [FakeCapture] = []
         let c = LiveController(settings: LiveSettings(defaults: defaults(), systemAvailable: false),
                                launch: { _, _, _ in let p = FakePipe(); pipes.append(p); return p },
@@ -335,16 +328,40 @@ final class LiveTests: XCTestCase {
         XCTAssertEqual(c.state, .off)
         XCTAssertTrue(pipes.isEmpty)
         c.start()
-        c.handle(.reading(reading()), gen: nil)
+        c.receive(#"{"event":"ready"}"#)
         c.handle(.reading(reading()), gen: nil)
         XCTAssertEqual(c.state, .reading(reading()))
+        let before = c.songChange.to
         c.reset()
         XCTAssertEqual(c.state, .listening)
         XCTAssertEqual(c.state.lamp, .listening)
-        XCTAssertEqual(pipes.count, 2)
-        XCTAssertTrue(pipes[0].closed)
-        XCTAssertTrue(caps[0].stopped)
-        XCTAssertFalse(pipes[1].closed)
+        XCTAssertEqual(pipes.count, 1, "no second analyzer")
+        XCTAssertFalse(pipes[0].closed)
+        XCTAssertFalse(caps[0].stopped)
+        XCTAssertEqual(pipes[0].newSongs, 1)
+        let song = c.songChange.to
+        XCTAssertNotEqual(song, before)
+        c.handle(.reading(reading()), gen: nil)                       // the old song's, still in flight
+        XCTAssertEqual(c.state, .listening)
+        c.receive(#"{"event":"boundary","reason":"title"}"#)          // the analyzer's answer
+        XCTAssertEqual(c.songChange.to, song, "the answer is not another song")
+        c.handle(.reading(reading("Am", 90)), gen: nil)
+        XCTAssertEqual(c.state, .reading(reading("Am", 90)))
+        c.stop()
+    }
+
+    /// Before the analyzer's "ready" it has heard nothing to drop: New Song starts a song, no signal.
+    func testNewSongBeforeReadyStartsASongWithoutASignal() {
+        let pipe = FakePipe()
+        let c = LiveController(settings: LiveSettings(defaults: defaults(), systemAvailable: false),
+                               launch: { _, _, _ in pipe }, makeCapture: { _ in FakeCapture() })
+        c.start()
+        let before = c.songChange.to
+        c.reset()
+        XCTAssertEqual(pipe.newSongs, 0)
+        XCTAssertNotEqual(c.songChange.to, before)
+        c.handle(.reading(reading()), gen: nil)
+        XCTAssertEqual(c.state, .reading(reading()))
         c.stop()
     }
 

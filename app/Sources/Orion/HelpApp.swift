@@ -73,13 +73,14 @@ extension HelpText {
     static let keysOctave = HelpTip(title: "OCTAVE · Z X", body: "Z octave down, X up. Link field empty.")
     static let keysMode = HelpTip(title: "MAJOR / MINOR · SPACE", body: "Space flips the keyboard major/minor.")
     static let keysPaging = HelpTip(title: "PAGE FILES · ← →", body: "Arrows page files. Link field empty.")
-    static let keysAutoTune = HelpTip(title: "AUTO-TUNE SHORTCUT", body: withKeys("Send key to Auto-Tune", keys("sendAutoTune")))
-    static let keysAdvanced = HelpTip(title: "ADVANCED SHORTCUT", body: "Advanced on/off (\(QuickKeys.tipDisplay("advancedMode")))")
+    static var keysAutoTune: HelpTip { HelpTip(title: "AUTO-TUNE SHORTCUT", body: withKeys("Send key to Auto-Tune", keys("sendAutoTune"))) }
+    static var keysAdvanced: HelpTip { HelpTip(title: "ADVANCED SHORTCUT", body: "Advanced on/off (\(QuickKeys.tipDisplay("advancedMode")))") }
     static let keysHelp = HelpTip(title: "HELP WINDOW · ⌘?", body: "Help › Beat Key Help. Help Mode: hover tips.")
 
     /// The help window's contents, in order. THE one list: the window draws it, the launch check
     /// and the tests read it, and `all` is made from it, so a tip cannot be missing from the window.
-    static let sections: [HelpSection] = [
+    /// Computed, like every tip that names a Quick Keys chord: a rebind shows at once, no relaunch.
+    static var sections: [HelpSection] { [
         HelpSection(title: "Window and pocket: the readout",
                     tips: [readout, bpm, tempoFactor, keyDial, confidence, topKeys, manual, manualReset, keyboard, scale,
                            tuning, camelot, fileLine, showInFinder, prevFile, nextFile, status]),
@@ -99,9 +100,9 @@ extension HelpText {
         HelpSection(title: "Doctor", tips: [runDoctor, doctorResult]),
         HelpSection(title: "Keys and shortcuts",
                     tips: [keysOctave, keysMode, keysPaging, keysAutoTune, keysAdvanced, keysHelp]),
-    ]
+    ] }
 
-    static let all: [HelpTip] = sections.flatMap { $0.tips }
+    static var all: [HelpTip] { sections.flatMap { $0.tips } }
 
     /// Lines that break the table's rules (empty, too long, a title used twice); logged at launch.
     static func problems(_ tips: [HelpTip] = all) -> [String] {

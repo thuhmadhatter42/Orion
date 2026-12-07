@@ -187,6 +187,19 @@ final class DAWSendTests: XCTestCase {
         }
     }
 
+    /// A key-only send to a DAW with no project key took nothing: a failure (✗ in Send to All, "failed" in the
+    /// log), never "ok" with a sentence. Nothing reaches the DAW (the timeouts would throw SetupNeeded).
+    func testKeyOnlySendToReaperOrBitwigFails() {
+        let box = FileManager.default.temporaryDirectory.appendingPathComponent("bk-reaper-\(UUID().uuidString)")
+        let key = SendPayload(bpm: nil, key: "Gm")
+        XCTAssertThrowsError(try ReaperDriver(mailbox: box, resourcePath: box, timeout: 0.1).send(key)) { e in
+            XCTAssertTrue(e is DAWError, "\(e)"); XCTAssertTrue("\(e)".contains("no project key"), "\(e)")
+        }
+        XCTAssertThrowsError(try BitwigDriver(port: 47_053, replyPort: 47_054).send(key)) { e in
+            XCTAssertTrue(e is DAWError, "\(e)"); XCTAssertTrue("\(e)".contains("no project key"), "\(e)")
+        }
+    }
+
     // MARK: MIDI hand-off
 
     func testMidiFileDriverWritesTheExportBytes() throws {

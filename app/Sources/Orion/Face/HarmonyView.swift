@@ -253,9 +253,6 @@ struct ChordCell: View {
     @State private var copied = false
     @State private var copiedToken = 0
 
-    /// How long the cell says COPIED.
-    static let copiedSeconds = 1.2
-
     /// The hover tip; a surface that does not copy keeps the old wording.
     static func tip(_ chord: Chord, copies: Bool) -> String {
         copies ? "\(chord.name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW"
@@ -265,7 +262,7 @@ struct ChordCell: View {
     var body: some View {
         ChordFace(chord: chord, tonic: tonic, lit: flash, hover: hover, copied: copied)
         .contentShape(RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous))
-        .onHover { h in withAnimation(.easeOut(duration: 0.12)) { hover = h } }
+        .onHover { h in withAnimation(Theme.Motion.hover) { hover = h } }
         .onTapGesture(perform: play)
         .onDrag(drag)
         .pointingHand()
@@ -281,23 +278,23 @@ struct ChordCell: View {
 
     private func play() {
         actions.playChord(chord)
-        withAnimation(.easeOut(duration: 0.08)) { flash = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
-            withAnimation(.easeOut(duration: 0.25)) { flash = false }
+        withAnimation(Theme.Motion.press) { flash = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Theme.Motion.pressHold) {
+            withAnimation(Theme.Motion.fade) { flash = false }
         }
         if let copy = actions.copyChord {
             if copy(chord) { showCopied() } else { NSSound.beep() }
         }
     }
 
-    /// COPIED stays on the numeral line for `copiedSeconds`; a second click restarts the count.
+    /// COPIED stays on the numeral line for `Theme.Motion.noteHold`; a second click restarts the count.
     private func showCopied() {
         copiedToken += 1
         let token = copiedToken
-        withAnimation(.easeOut(duration: 0.12)) { copied = true }
-        DispatchQueue.main.asyncAfter(deadline: .now() + ChordCell.copiedSeconds) {
+        withAnimation(Theme.Motion.press) { copied = true }
+        DispatchQueue.main.asyncAfter(deadline: .now() + Theme.Motion.noteHold) {
             guard token == copiedToken else { return }
-            withAnimation(.easeOut(duration: 0.25)) { copied = false }
+            withAnimation(Theme.Motion.fade) { copied = false }
         }
     }
 

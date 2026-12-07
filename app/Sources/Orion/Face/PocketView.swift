@@ -134,9 +134,10 @@ enum PocketFooter {
     /// The plate's width less its padding.
     static let usable: CGFloat = Pocket.width - Theme.S.l * 2
     static let chipTitles = ["SETTINGS", "HELP", openTitle]
-    /// The chips, the gaps between them and the spacer's minimum.
+    /// The chips, the HStack spacings (one per pair of children: the chips and the Spacer) and the
+    /// Spacer's minimum.
     static var width: CGFloat {
-        chipTitles.map { FooterChip.width($0) }.reduce(0, +) + gap * CGFloat(chipTitles.count - 1)
+        chipTitles.map { FooterChip.width($0) }.reduce(0, +) + gap * CGFloat(chipTitles.count) + gap
     }
     static let fits: Bool = {
         let w = width
@@ -348,7 +349,8 @@ struct SendDAWCap: View {
     }
 }
 
-/// SEND TO AUTO-TUNE: flashes SENT ✓ (or NO KEY) for a moment after the press.
+/// SEND TO AUTO-TUNE: flashes SENT ✓ (or NOT SENT: no pitch corrector took the key) for a moment after the press.
+/// The cap is only live with a key (state.canAutoTune), so "no key" is never the reason.
 struct AutoTuneCap: View {
     let state: PocketState
     var padding: CGFloat = SSLCapStyle.sidePadding
@@ -358,7 +360,7 @@ struct AutoTuneCap: View {
         ActionCap(title: flash ?? "SEND TO AUTO-TUNE", ready: state.canAutoTune, label: "Send key to Auto-Tune",
                   padding: padding) {
             let ok = send()
-            flash = ok ? "SENT TO AUTO-TUNE ✓" : "AUTO-TUNE: NO KEY"
+            flash = ok ? "SENT TO AUTO-TUNE ✓" : "AUTO-TUNE: NOT SENT"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { flash = nil }
         }
         .helpTip(HelpText.autoTune)
@@ -846,7 +848,7 @@ struct ChipMenuButton: View {
         }
         .buttonStyle(PlainButtonStyle())
         .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
+        .animation(Theme.Motion.hover, value: hover)
         .pointingHand()
     }
 }
@@ -919,6 +921,8 @@ struct Dial: View {
                     .padding(12)
                     .paletteGlow(HouseGlow.Full.litChip, palette, color: color)
                     .onAppear { if !reduceMotion && !Pocket.snapshot { DispatchQueue.main.async { spin = true } } }
+                    // the arc leaves when a key arrives; reset so it turns again the next time it appears
+                    .onDisappear { spin = false }
             }
             VStack(spacing: Theme.S.xs) {
                 keyName(key)
@@ -1190,7 +1194,7 @@ private struct ChipSegment: View {
             Button(action: { if enabled { act() } }) { face.contentShape(Rectangle()) }
                 .buttonStyle(PlainButtonStyle())
                 .onHover { hover = $0 }
-                .animation(.easeOut(duration: 0.12), value: hover)
+                .animation(Theme.Motion.hover, value: hover)
                 .pointingHand()
                 .accessibility(label: Text(spoken))
                 .accessibility(addTraits: on ? .isSelected : [])

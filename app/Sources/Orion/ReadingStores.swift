@@ -30,10 +30,20 @@ final class RecentStore: ObservableObject {
     @Published private(set) var readings: [Reading]
     private let defaults: UserDefaults
 
+    /// Saved history this build could not read, kept aside (not wiped by the next save).
+    static let unreadableKey = "recentReadings.unreadable"
+
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.data(forKey: RecentStore.key).flatMap { try? JSONDecoder().decode([Reading].self, from: $0) }
-        readings = Array((saved ?? []).prefix(RecentStore.limit))
+        var saved: [Reading] = []
+        if let data = defaults.data(forKey: RecentStore.key) {
+            do { saved = try JSONDecoder().decode([Reading].self, from: data) }
+            catch {
+                defaults.set(data, forKey: RecentStore.unreadableKey)
+                AppLog.log("recent readings: saved history could not be read (\(error)); kept aside as \(RecentStore.unreadableKey), starting empty")
+            }
+        }
+        readings = Array(saved.prefix(RecentStore.limit))
     }
 
     /// A file read again replaces its earlier entry and moves to the top. A file nothing could be
@@ -59,6 +69,7 @@ final class RecentStore: ObservableObject {
     }
 
     private func save() {
-        if let data = try? JSONEncoder().encode(readings) { defaults.set(data, forKey: RecentStore.key) }
+        do { defaults.set(try JSONEncoder().encode(readings), forKey: RecentStore.key) }
+        catch { AppLog.log("recent readings: could not be saved (\(error))") }
     }
 }

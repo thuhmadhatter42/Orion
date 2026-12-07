@@ -136,9 +136,14 @@ enum Faceplate {
     /// left out, so they never show up as empty rows or inflate "N OF M".
     static func audioFiles(_ urls: [URL]) -> [URL] {
         urls.filter { u in
-            guard u.isFileURL,
-                  (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true
-            else { return false }
+            guard u.isFileURL else { return false }
+            let regular: Bool
+            do { regular = try u.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile == true } catch {
+                let e = error as NSError
+                AppLog.log("drop: a dropped item's type could not be read (\(e.domain) \(e.code)); left out")
+                return false
+            }
+            guard regular else { return false }
             let ext = u.pathExtension.lowercased()
             if audioExtensions.contains(ext) { return true }
             return UTType(filenameExtension: ext)?.conforms(to: .audio) ?? false
@@ -153,9 +158,16 @@ enum Faceplate {
             guard u.isFileURL,
                   let v = try? u.resourceValues(forKeys: [.isDirectoryKey, .isPackageKey]),
                   v.isDirectory == true, v.isPackage != true else { return [u] }
-            let kids = (try? FileManager.default.contentsOfDirectory(
-                at: u, includingPropertiesForKeys: [.isRegularFileKey],
-                options: [.skipsHiddenFiles, .skipsPackageDescendants])) ?? []
+            let kids: [URL]
+            do {
+                kids = try FileManager.default.contentsOfDirectory(
+                    at: u, includingPropertiesForKeys: [.isRegularFileKey],
+                    options: [.skipsHiddenFiles, .skipsPackageDescendants])
+            } catch {
+                let e = error as NSError
+                AppLog.log("drop: a dropped folder could not be listed (\(e.domain) \(e.code)); nothing read from it")
+                return []
+            }
             return kids.sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
         }
     }

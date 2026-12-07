@@ -11,13 +11,44 @@ enum ViewState: Equatable {
     case doctor(DoctorReport)
 
     var stageName: String? { if case .working(let s) = self { return s } else { return nil } }
+
+    /// The engine's line in beatkey.log (which REPORT sends): the state kind and counts, never a file path
+    /// or name (the rule Intake, Rename and Broadcast follow). Which files had no reading: failureNote.
+    var logLine: String {
+        func plural(_ n: Int, _ w: String) -> String { "\(n) \(w)\(n == 1 ? "" : "s")" }
+        switch self {
+        case .idle: return "idle"
+        case .working(let s): return "working: \(s)"
+        case .done(let r):
+            return r.bpm == nil && r.keys.isEmpty ? "done: no reading"
+                : "done: 1 reading (\(r.bpm == nil ? "no bpm" : "bpm"), \(plural(r.keys.count, "key")))"
+        case .analyzed(let rs):
+            return "analyzed: \(plural(rs.count, "file")), \(rs.filter { $0.bpm != nil }.count) with a reading"
+        case .failed(let m): return "failed: \(m)"
+        case .needsLogin(let p): return "needs login (\(p.reason))"
+        case .doctor(let d): return "doctor: \(d.title) · \(d.line)"
+        }
+    }
     var isBusy: Bool { if case .working = self { return true } else { return false } }
+
+    /// THE pick of the file reading on show: the finished download (index nil), or the analysed file paged to,
+    /// clamped to the list at both ends. Raw (not respelled). PocketState.shownReading, Faceplate.readout,
+    /// MenuBarReadout.of and Rename all read it here; Listen's reading is laid over it by shownReading.
+    func fileReading(page: Int) -> (result: Result, index: Int?)? {
+        switch self {
+        case .done(let r): return (r, nil)
+        case .analyzed(let rs) where !rs.isEmpty:
+            let i = min(max(page, 0), rs.count - 1)
+            return (rs[i], i)
+        default: return nil
+        }
+    }
 }
 
 final class Engine: ObservableObject {
     @Published var state: ViewState = .idle {
         didSet {
-            AppLog.log("engine: " + String(String(describing: state).prefix(400)))
+            AppLog.log("engine: " + state.logLine)
             if let why = Engine.failureNote(state) { AppLog.log(why) }
             if oldValue.isBusy, !state.isBusy { queueAfterJob() }
         }

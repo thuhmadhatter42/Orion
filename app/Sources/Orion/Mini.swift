@@ -265,8 +265,9 @@ final class MiniController: NSObject, ObservableObject, NSWindowDelegate {
     }
 
     func close(from place: String) {
-        panel?.close()   // windowWillClose does the rest
+        // didClose first: panel.close() runs windowWillClose at once, which logged "close button" here
         if isOpen { didClose(place) }
+        panel?.close()
     }
 
     func windowWillClose(_ n: Notification) { if isOpen { didClose("close button") } }

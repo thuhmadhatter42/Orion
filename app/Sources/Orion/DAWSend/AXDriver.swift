@@ -216,13 +216,6 @@ struct CGKeys: AXKeys {
 /// Accessibility permission. The system prompt is shown at most once per launch.
 enum AXTrust {
     private static var prompted = false
-    static func isTrusted(prompt: Bool) -> Bool {
-        if SystemPermissions.isGranted(.accessibility) { return true }
-        guard prompt, !prompted else { return false }
-        prompted = true
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        return AXIsProcessTrustedWithOptions(opts)
-    }
 
     /// Not trusted yet: shows the system prompt the first time; true if it was shown just now.
     static func promptOnce() -> Bool {
@@ -234,16 +227,17 @@ enum AXTrust {
     }
 }
 
-/// Accessibility is not allowed yet. Nothing was sent; the controller stays quiet if the
-/// system prompt was just shown, else says the one line.
+/// Accessibility is not allowed yet. Nothing was sent; the permission guide takes it from here.
 struct AXPermissionPending: Error, CustomStringConvertible {
-    let promptShown: Bool
     var description: String { "Allow Beat Key in Accessibility, then send again" }
 }
 
 struct AXFailure: Error, CustomStringConvertible {
     let description: String
-    init(_ s: String) { description = s }
+    /// The control was found and acted on but did not end in the asked state (read back). `.optional` skips a
+    /// control that is not there; it never swallows this.
+    let wrongState: Bool
+    init(_ s: String, wrongState: Bool = false) { description = s; self.wrongState = wrongState }
 }
 
 /// What a value field must be, checked before typing and on the read-back after.
@@ -396,7 +390,7 @@ final class AXRunner {
     func step(_ s: AXStep) throws {
         switch s {
         case .optional(let inner):
-            do { try step(inner) } catch { note("skipped \(inner): \(error)") }
+            do { try step(inner) } catch let e as AXFailure where e.wrongState { throw e } catch { note("skipped \(inner): \(error)") }
         case .menu(let path):
             guard let item = wait({ AXFind.menuItem(path, in: app) }) else { throw AXFailure("no \(s)") }
             item.perform(kAXPressAction)
@@ -423,6 +417,9 @@ final class AXRunner {
         case .check(let labels, let on):
             guard let c = wait({ AXFind.first(AXMatch(roles: ["AXCheckBox"], labels: labels), in: scope) }) else { throw AXFailure("no \(s)") }
             if (c.valueText == "1") != on { c.perform(kAXPressAction) }
+            guard (c.valueText == "1") == on else {
+                throw AXFailure("\(s) is still \(on ? "off" : "on") after the press", wrongState: true)
+            }
             note("\(s) \(on ? "on" : "off")")
         case .popup(let m, let options):
             guard let p = wait({ locate { AXFind.first(m, in: $0) } }) else { throw AXFailure("no \(s)") }

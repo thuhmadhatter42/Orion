@@ -61,25 +61,25 @@ enum HelpText {
     static let openAudio = HelpTip(title: "OPEN AUDIO", body: "Open audio file/s from Finder.")
     static let findKey = HelpTip(title: "ANALYZE", body: "Get BPM and key of the file. ← → page files.")
     /// The pocket's drop zone (a drop anywhere on the pocket, or a click: Analyze a File…).
-    static let dropZone = HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile")))
+    static var dropZone: HelpTip { HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile"))) }
     static let source = HelpTip(title: "SOURCE", body: "System Audio, External Input, or App Input.")
-    static let listen = HelpTip(title: "LISTEN", body: withKeys("Live BPM and key.", keys("listen")))
-    static let hold = HelpTip(title: "HOLD", body: withKeys("Freeze the reading. Click again to unfreeze.", keys("hold")))
-    static let reset = HelpTip(title: "NEW SONG", body: withKeys("Clear listen history.", keys("newSong")))
+    static var listen: HelpTip { HelpTip(title: "LISTEN", body: withKeys("Live BPM and key.", keys("listen"))) }
+    static var hold: HelpTip { HelpTip(title: "HOLD", body: withKeys("Freeze the reading. Click again to unfreeze.", keys("hold"))) }
+    static var reset: HelpTip { HelpTip(title: "NEW SONG", body: withKeys("Clear listen history.", keys("newSong"))) }
 
     // sending
-    static let sendDAW = HelpTip(title: "SEND TO DAW", body: withKeys("Send BPM and key to the open DAW.", keys("sendDAW")))
+    static var sendDAW: HelpTip { HelpTip(title: "SEND TO DAW", body: withKeys("Send BPM and key to the open DAW.", keys("sendDAW"))) }
     // the doctor's result on the LCD
     static let doctorResult = HelpTip(title: "DOCTOR RESULT", body: "OK · FIXED IT · FOUND A PROBLEM (see line below)")
-    static let autoTune = HelpTip(title: "SEND TO AUTO-TUNE", body: withKeys("Set key in Auto-Tune", keys("sendAutoTune")))
-    static let exportMidi = HelpTip(title: "EXPORT MIDI", body: withKeys("Export a MIDI file with tempo and key.", keys("exportMidi")))
+    static var autoTune: HelpTip { HelpTip(title: "SEND TO AUTO-TUNE", body: withKeys("Set key in Auto-Tune", keys("sendAutoTune"))) }
+    static var exportMidi: HelpTip { HelpTip(title: "EXPORT MIDI", body: withKeys("Export a MIDI file with tempo and key.", keys("exportMidi"))) }
 
     // the footer
     static let recent = HelpTip(title: "RECENT", body: "Past readings. Pick one to bring it back.")
-    static let settings = HelpTip(title: "SETTINGS", body: withKeys("Open Beat Key Settings.", keys("settings")))
+    static var settings: HelpTip { HelpTip(title: "SETTINGS", body: withKeys("Open Beat Key Settings.", keys("settings"))) }
     static let color = HelpTip(title: "COLOR", body: "Pick the display colour. Reset to Amber.")
     static let report = HelpTip(title: "REPORT", body: "Email a report with log attached.")
-    static let advanced = HelpTip(title: "ADVANCED", body: withKeys("Select to get the full Beat Key experience.", keys("advancedMode")))
+    static var advanced: HelpTip { HelpTip(title: "ADVANCED", body: withKeys("Select to get the full Beat Key experience.", keys("advancedMode"))) }
     /// The pocket's OPEN BEAT KEY ›.
     static let openWindow = HelpTip(title: "OPEN BEAT KEY", body: "Open the full window: YouTube, MIDI export, chords.")
     static let help = HelpTip(title: "HELP", body: "Help on. Hover for tips. Click to turn off.")
@@ -110,11 +110,6 @@ enum HelpText {
 // MARK: the decision and the placement (pure, tested)
 
 enum HelpTipLogic {
-    /// A tip shows only in help mode, while hovered (or forced by an offscreen render).
-    static func shows(helpOn: Bool, hovering: Bool, forced: Bool = false) -> Bool {
-        helpOn && (hovering || forced)
-    }
-
     /// The native tooltip a control shows: its text with help off; none with help on, so the
     /// system's slow yellow tooltip never lands on top of the amber card.
     static func nativeTooltip(_ text: String, helpOn: Bool) -> String { helpOn ? "" : text }
@@ -160,16 +155,6 @@ enum HelpTipLogic {
     }
     /// Tests only: called for every placement the floating card computes.
     static var onPlace: ((Placement) -> Void)?
-
-    /// Where the card goes for a control at `r` on a surface of `size`: its left edge (centred on
-    /// the control, kept inside the margins) and whether it sits below the control (else above).
-    /// Below unless the room there is short and there is more above.
-    static func place(_ r: CGRect, in size: CGSize, width: CGFloat = HelpCard.width) -> (x: CGFloat, below: Bool) {
-        let x = min(max(r.midX - width / 2, margin), max(margin, size.width - width - margin))
-        let roomBelow = size.height - r.maxY - gap - margin
-        let roomAbove = r.minY - gap - margin
-        return (x, roomBelow >= 72 || roomBelow >= roomAbove)
-    }
 
     /// The card's offset from the mouse, down-right like a tooltip (J 2026-11-09: cards appear at
     /// the mouse, like every other help style thing).
@@ -232,11 +217,6 @@ enum HelpTipLogic {
         return (CGPoint(x: x, y: y), next)
     }
 
-    /// The same rule with no memory of the last side (first frame, tests).
-    static func cardOrigin(cursor p: CGPoint, card: CGSize, in bounds: CGSize) -> CGPoint {
-        followOrigin(cursor: p, card: card, in: bounds).origin
-    }
-
     /// Things that should never happen, logged once each (a hover would repeat them every frame).
     private static var loggedOnce = Set<String>()
     static func logOnce(_ line: String) {
@@ -290,20 +270,14 @@ enum HelpTipLogic {
         var covers: CGFloat
     }
 
-    /// The same as `cardOrigin(cursor:card:in:)`, but the card never covers the hovered control and
-    /// prefers not to cover the others (J 2026-11-17: DOWNLOAD's card covered ANALYZE, then
-    /// SEND TO AUTO-TUNE's covered itself, EXPORT MIDI, HELP and ADVANCED). `control` is the
-    /// hovered control's frame, `others` every frame the card would rather keep off.
+    /// The one placement FloatingHelpCard calls. It starts from `followOrigin`; then, unless `follow`, the card
+    /// never covers the hovered control and prefers not to cover the others (J 2026-11-17: DOWNLOAD's card
+    /// covered ANALYZE, then SEND TO AUTO-TUNE's covered itself, EXPORT MIDI, HELP and ADVANCED). `control` is
+    /// the hovered control's frame, `others` every frame the card would rather keep off.
     /// J 2026-11-22: the card stays next to the pointer. It sits down-right of it when that covers
     /// nothing; otherwise it tries only the spots adjacent to the pointer / the hovered control
     /// and takes the one covering least (a neighbour may be covered when nothing adjacent is
     /// clear, like any tooltip). Never the pointer or the hovered control, always inside the surface.
-    static func cardOrigin(cursor p: CGPoint, card: CGSize, in bounds: CGSize,
-                           control: CGRect, avoiding others: [CGRect]) -> CGPoint {
-        var side = FollowSide()
-        return plan(cursor: p, card: card, in: bounds, control: control, avoiding: others, side: &side).origin
-    }
-
     /// `follow` = a hover card over a big surface (the key wheel): the card sits next to the mouse
     /// and nothing else decides where it goes (the hovered "control" is the whole wheel; keeping
     /// off it threw the card above or below it, b982707). Without `follow` (help mode's
@@ -546,7 +520,7 @@ private struct HelpCardHost: View {
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .animation(.easeOut(duration: 0.12), value: shown?.tip.id)
+            .animation(Theme.Motion.hover, value: shown?.tip.id)
         }
     }
 
@@ -569,7 +543,7 @@ private struct HelpCardHost: View {
 }
 
 /// The card at the mouse: down-right of the pointer, following it, flipped and kept inside the
-/// surface (HelpTipLogic.cardOrigin). No mouse (an offscreen render's forced tip) = the
+/// surface (HelpTipLogic.plan). No mouse (an offscreen render's forced tip) = the
 /// control's centre stands in for it.
 private struct FloatingHelpCard: View {
     let tip: HelpTip

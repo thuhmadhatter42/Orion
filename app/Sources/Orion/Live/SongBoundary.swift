@@ -34,7 +34,8 @@ struct LiveBoundary: Equatable {
     }
 }
 
-/// Something that can tell the analyzer "new song, start over" without restarting it.
+/// Something that can tell the analyzer "new song, start over" without restarting it. Every LivePipe is
+/// one (the player's title and the New Song button both use it).
 protocol SongSignal: AnyObject {
     func newSong()
 }
@@ -116,6 +117,9 @@ final class SongTracker: ObservableObject {
     private var lastAudioBoundary: Date?
     /// Readings between asking the analyzer to flush and its "title" boundary are the old song's.
     private(set) var awaitingFlush = false
+    /// The flush asked for is New Song's: the song already began, so its echo and the old song's
+    /// readings until then are not shown either (observe returns true for them).
+    private var buttonFlush = false
     private var analyzerReady = false
 
     init(makeWatcher: @escaping () -> NowPlayingWatching? = { NowPlayingWatcher.inApp ? NowPlayingWatcher() : nil },
@@ -131,6 +135,7 @@ final class SongTracker: ObservableObject {
         lastBoundary = nil
         title = nil
         awaitingFlush = false
+        buttonFlush = false
         analyzerReady = false
         lastAudioBoundary = nil
         let w = makeWatcher()
@@ -148,25 +153,48 @@ final class SongTracker: ObservableObject {
         signal = nil
         title = nil
         awaitingFlush = false
+        buttonFlush = false
     }
 
-    /// Every analyzer event, before LiveSession sees it.
-    func observe(_ e: LiveEvent) {
-        guard song != nil else { return }
+    /// New Song (the button): close this song and have the analyzer start over, keeping capture and
+    /// analyzer running. True = the analyzer was asked (before its "ready" it has heard nothing to drop).
+    func newSong() -> Bool {
+        guard song != nil else { return false }
+        close()
+        song = SongLog(started: now())
+        title = nil
+        lastAudioBoundary = nil
+        guard let s = signal, analyzerReady else { return false }
+        awaitingFlush = true
+        buttonFlush = true
+        s.newSong()
+        return true
+    }
+
+    /// Every analyzer event, before LiveSession sees it. True = LiveSession must not see it (New Song's
+    /// echo, and the old song's readings still in flight after the button).
+    @discardableResult
+    func observe(_ e: LiveEvent) -> Bool {
+        guard song != nil else { return false }
         switch e {
         case .reading(let r):
-            guard !awaitingFlush else { return }
+            guard !awaitingFlush else { return buttonFlush }
             if let s = song { song?.feed(r, secs: now().timeIntervalSince(s.started)) }
         case .reset:                                   // a silent gap: a new song, title unknown
+            awaitingFlush = false; buttonFlush = false   // the analyzer started over: no echo to wait for
             close()
             song = SongLog(started: now())
             title = nil
         case .boundary(let b):
             if b.reason == .title && awaitingFlush {   // our own flush came back
                 awaitingFlush = false
+                if buttonFlush { buttonFlush = false; return true }
                 lastBoundary = LiveBoundary(reason: .title, title: title)
-                return
+                return false
             }
+            // Song changes come by snapshot: a flush's echo can be folded into this one. Any new song
+            // ends the wait, or readings would be dropped for the rest of the Listen.
+            awaitingFlush = false; buttonFlush = false
             close()
             song = SongLog(started: now())
             if b.reason == .audio { lastAudioBoundary = now() }
@@ -177,6 +205,7 @@ final class SongTracker: ObservableObject {
         case .error, .silence, .sound:                 // silence ends a song only through its reset
             break
         }
+        return false
     }
 
     /// The player's title of what is playing at the start (no change, just a name).
@@ -341,14 +370,16 @@ final class NowPlayingWatcher: NowPlayingWatching {
     private var timer: DispatchSourceTimer?
     private var tracker = TitleTracker()     // queue only
     private var first = true                 // queue only
+    private var said = Set<String>()         // queue only: players whose script failure is already logged this run
 
     func start(onCurrent: @escaping (String) -> Void, onChange: @escaping (String) -> Void) {
         stop()
+        queue.async { self.said = [] }
         let t = DispatchSource.makeTimerSource(queue: queue)
         t.schedule(deadline: .now(), repeating: NowPlayingWatcher.interval, leeway: .milliseconds(200))
         t.setEventHandler { [weak self] in
             guard let self = self else { return }
-            let entries = NowPlayingWatcher.poll()
+            let entries = NowPlayingWatcher.poll { id, err in NowPlayingWatcher.noteFailure(id, err, said: &self.said) }
             if self.first {
                 self.first = false
                 _ = self.tracker.update(entries)
@@ -366,16 +397,27 @@ final class NowPlayingWatcher: NowPlayingWatching {
         timer = nil
     }
 
-    /// One poll of every running player.
-    static func poll() -> [NowPlayingEntry] {
+    /// One poll of every running player. A script that fails (Automation refused: -1743) goes to `failed`.
+    static func poll(failed: (String, NSDictionary?) -> Void) -> [NowPlayingEntry] {
         let running = Set(NSWorkspace.shared.runningApplications.compactMap { $0.bundleIdentifier })
         var out: [NowPlayingEntry] = []
         for p in players where running.contains(p.id) {
             var err: NSDictionary?
-            guard let s = NSAppleScript(source: p.script),
-                  let text = s.executeAndReturnError(&err).stringValue else { continue }
+            guard let s = NSAppleScript(source: p.script) else { failed(p.id, nil); continue }
+            let result = s.executeAndReturnError(&err)
+            if let err { failed(p.id, err); continue }
+            guard let text = result.stringValue else { continue }
             out += TitleTracker.parse(text, prefix: p.prefix)
         }
         return out
+    }
+
+    /// One log line per player per Listen: title splitting stops for that player, and the log says why.
+    static func noteFailure(_ id: String, _ err: NSDictionary?, said: inout Set<String>) {
+        guard said.insert(id).inserted else { return }
+        let n = err?[NSAppleScript.errorNumber] as? Int
+        let msg = err?[NSAppleScript.errorMessage] as? String ?? (err == nil ? "the script did not compile" : "no message")
+        let why = n == -1743 ? " (Automation refused: System Settings › Privacy & Security › Automation)" : ""
+        AppLog.log("now playing: \(id) script failed\(n.map { " \($0)" } ?? ""): \(msg)\(why); song titles from it stop until the next Listen")
     }
 }

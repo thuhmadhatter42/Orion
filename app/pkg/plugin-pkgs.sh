@@ -56,16 +56,20 @@ version() {
   case "$v" in [0-9]*.[0-9]*.[0-9]*) echo "$v" ;; *) refuse "version '$v' is not major.minor.patch" ;; esac
 }
 
-# check_bundle <bundle> <label>: it exists, is signed and seals, is universal in every Mach-O it runs.
+# check_bundle <bundle> <label>: it exists, is this build's version, is signed and seals, is universal in every
+# Mach-O it runs. The version check matters with BEATKEY_PLUGINS_PREBUILT=1, which packs whatever is in the folder.
 check_bundle() {
-  local b="$1" label="$2" out exe a
+  local b="$1" label="$2" out exe a bv want
   [ -d "$b" ] || refuse "$label bundle not found: $b (build it: sh plugin/build.sh)"
+  want="$(version)"
+  bv="$(plutil -extract CFBundleShortVersionString raw -o - "$b/Contents/Info.plist" 2>/dev/null)" || bv="unreadable"
+  [ "$bv" = "$want" ] || refuse "$label bundle is version $bv, not this build's version $want: $b (rebuild it: sh plugin/build.sh)"
   out="$(codesign --verify --deep --strict --verbose=2 "$b" 2>&1)" || { echo "$out" >&2; refuse "$label bundle is not signed or its seal is broken: $b"; }
   exe="$b/Contents/MacOS/$(plutil -extract CFBundleExecutable raw -o - "$b/Contents/Info.plist" 2>/dev/null || true)"
   [ -f "$exe" ] || refuse "$label bundle has no executable at $exe"
   a="$(lipo -archs "$exe" 2>&1)" || { echo "$a" >&2; refuse "lipo failed on $exe"; }
   case "$a" in *arm64*x86_64*|*x86_64*arm64*) ;; *) refuse "$label executable is '$a', not universal (arm64 + x86_64)" ;; esac
-  say "$label ok: $(basename "$b") $(plutil -extract CFBundleShortVersionString raw -o - "$b/Contents/Info.plist" 2>/dev/null) ($a), signature seals"
+  say "$label ok: $(basename "$b") $bv ($a), signature seals"
 }
 
 # check_aax <bundle> <label>: the AAX is built, sealed and signed. How it is signed stays outside the repo (A6, L6).
@@ -87,7 +91,8 @@ component() {
   ver="$(version)"; base="$(basename "$bundle")"
   stage="$out/stage-$suffix"
   rm -rf "$stage"; mkdir -p "$stage/root" "$stage/scripts"
-  ditto --norsrc --noextattr --noqtn "$bundle" "$stage/root/$base"        # ditto, never cp -R (AAX bundles, A1)
+  ditto --norsrc --noextattr --noqtn "$bundle" "$stage/root/$base" \
+    || refuse "could not stage $base (ditto failed)"        # ditto, never cp -R (AAX bundles, A1)
   codesign --verify --deep --strict "$stage/root/$base" 2>/dev/null || refuse "the copy of $base no longer verifies (the seal broke while staging)"
   sed -e "s|@FORMAT@|$name|g" -e "s|@BUNDLE@|$base|g" -e "s|@DEST@|$dest|g" "$HERE/plugin-postinstall" > "$stage/scripts/postinstall"
   chmod 755 "$stage/scripts/postinstall"
@@ -105,7 +110,7 @@ component() {
   mkdir -p "$out/components"
   pkgbuild --root "$stage/root" --component-plist "$stage/component.plist" --scripts "$stage/scripts" \
     --identifier "$ID_PREFIX.$suffix.pkg" --version "$ver" --install-location "$dest" --ownership recommended \
-    "$out/components/Beat-Key-$name.pkg" >/dev/null
+    "$out/components/Beat-Key-$name.pkg" >/dev/null || refuse "pkgbuild failed on $base (Beat-Key-$name.pkg)"
   say "component: Beat-Key-$name.pkg -> $dest/$base ($ID_PREFIX.$suffix.pkg $ver)"
   rm -rf "$stage"
 }

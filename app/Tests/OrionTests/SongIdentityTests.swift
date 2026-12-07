@@ -9,6 +9,7 @@ final class SongIdentityTests: XCTestCase {
     final class FakePipe: LivePipe {
         func write(_ samples: [Float]) {}
         func close() {}
+        func newSong() {}
     }
     final class FakeCapture: AudioCapture {
         func start(onSamples: @escaping ([Float]) -> Void, onError: @escaping (String) -> Void) {}
@@ -135,14 +136,14 @@ final class SongIdentityTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
         let line = try XCTUnwrap(lines.first)
         XCTAssertTrue(line.contains("(audio boundary)"), line)
-        XCTAssertTrue(line.contains("manual key Am cleared"), line)
+        XCTAssertTrue(line.contains("manual key Am no longer applies (it was picked for the song that ended)"), line)   // it is not cleared: KeyChoice.matches
         XCTAssertTrue(line.contains("tempo factor ×2 back to x1"), line)
         c.stop(reason: "user stop")
         lines.removeAll()
         m.songChanged(c.songChange, choice: s.manualKey)               // song B ends: nothing set in it
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("-> off (user stop)"), lines[0])
-        XCTAssertFalse(lines[0].contains("cleared") || lines[0].contains("back to"), lines[0])
+        XCTAssertFalse(lines[0].contains("manual key") || lines[0].contains("back to"), lines[0])
     }
 
     // (e) the keyboard's root starts over on a new live song

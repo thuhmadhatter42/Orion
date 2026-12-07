@@ -98,16 +98,16 @@ enum HouseUninstall {
         }
         AppLog.shared.info("uninstall", admin ? "running as administrator (something outside the home folder, or a receipt)" : "running as the user (nothing needs administrator rights)")
         let (rc, out) = runner(script, args, admin)
-        // Every line the script printed is one fact: keep them all. The log folder itself may now be in the
-        // Trash, so after a clean run these go to the unified log only (a file write would recreate the folder).
+        // Every line the script printed is one fact: keep them all. The admin run (osascript's do shell script)
+        // separates lines with CR, the plain run with LF. After a clean run the log folder is in the Trash, so
+        // the log stops writing files for the rest of this run (a write would recreate the folder).
         let clean = rc == 0
-        for line in out.split(separator: "\n") {
-            AppLog.shared.log(clean ? .info : .error, "uninstall", String(line), fileToo: !clean)
-        }
-        AppLog.shared.log(clean ? .info : .error, "uninstall", "script ended rc=\(rc)", fileToo: !clean)
+        if clean { AppLog.fileWritesOff = true }
+        let lines = out.split(whereSeparator: { $0 == "\n" || $0 == "\r" || $0 == "\r\n" }).map(String.init)
+        for line in lines { AppLog.shared.log(clean ? .info : .error, "uninstall", line) }
+        AppLog.shared.log(clean ? .info : .error, "uninstall", "script ended rc=\(rc)")
         if clean {
             // the manifest's note lines are whatever the script printed between its last move and DONE
-            let lines = out.split(separator: "\n").map(String.init)
             let notes = lines.filter { l in
                 !["move ", "absent ", "keep ", "forget ", "would "].contains { l.hasPrefix($0) } && l != "DONE"
             }

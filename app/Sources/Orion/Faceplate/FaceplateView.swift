@@ -173,14 +173,11 @@ extension Faceplate {
         case .idle: return .idle
         case .working(let s): return .working(stage: s, download: dl)
         case .doctor(let r): return .doctor(r)
-        case .done(let r0):
-            let r = r0.respelled()
-            return .result(r, page: nil, download: true, options: options(r))
-        case .analyzed(let rs):
-            guard !rs.isEmpty else { return .idle }
-            let i = min(page.index, rs.count - 1)
-            let r = rs[i].respelled()
-            return .result(r, page: page.caption, download: false, note: note, options: options(r))
+        case .done, .analyzed:
+            guard let f = state.fileReading(page: page.index) else { return .idle }
+            let r = f.result.respelled()
+            return f.index == nil ? .result(r, page: nil, download: true, options: options(r))
+                                  : .result(r, page: page.caption, download: false, note: note, options: options(r))
         case .failed(let m): return .error(m, download: dl)
         case .needsLogin(let p):
             let (a, b) = loginLines(p)

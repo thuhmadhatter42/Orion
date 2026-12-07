@@ -30,7 +30,7 @@ final class MiniTests: XCTestCase {
 
     func testCardSitsDownRightOfThePointer() {
         let p = CGPoint(x: 300, y: 200)
-        let o = HelpTipLogic.cardOrigin(cursor: p, card: card, in: surface)
+        let o = HelpTests.origin(cursor: p, card: card, in: surface)
         XCTAssertEqual(o.x, p.x + HelpTipLogic.cursorOffset.width)
         XCTAssertEqual(o.y, p.y + HelpTipLogic.cursorOffset.height)
         XCTAssertTrue((12...16).contains(HelpTipLogic.cursorOffset.width))
@@ -40,16 +40,16 @@ final class MiniTests: XCTestCase {
     func testCardFlipsAtTheEdgesAndStaysInside() {
         let m = HelpTipLogic.margin
         // right edge: flips left of the pointer
-        let r = HelpTipLogic.cardOrigin(cursor: CGPoint(x: 950, y: 200), card: card, in: surface)
+        let r = HelpTests.origin(cursor: CGPoint(x: 950, y: 200), card: card, in: surface)
         XCTAssertLessThan(r.x + card.width, 950)
         // bottom edge: flips above
-        let b = HelpTipLogic.cardOrigin(cursor: CGPoint(x: 300, y: 680), card: card, in: surface)
+        let b = HelpTests.origin(cursor: CGPoint(x: 300, y: 680), card: card, in: surface)
         XCTAssertLessThan(b.y + card.height, 680)
         // every pointer position on a grid: inside the margins, never over the pointer
         for x in stride(from: 0.0, through: 1000.0, by: 25) {
             for y in stride(from: 0.0, through: 700.0, by: 25) {
                 let p = CGPoint(x: x, y: y)
-                let o = HelpTipLogic.cardOrigin(cursor: p, card: card, in: surface)
+                let o = HelpTests.origin(cursor: p, card: card, in: surface)
                 let rect = CGRect(origin: o, size: card)
                 XCTAssertGreaterThanOrEqual(o.x, m - 0.001); XCTAssertGreaterThanOrEqual(o.y, m - 0.001)
                 XCTAssertLessThanOrEqual(rect.maxX, surface.width - m + 0.001, "\(p)")
@@ -64,7 +64,7 @@ final class MiniTests: XCTestCase {
         let s = CGSize(width: 376, height: 620)
         for x in stride(from: 0.0, through: 376.0, by: 8) {
             let p = CGPoint(x: x, y: 300)
-            let o = HelpTipLogic.cardOrigin(cursor: p, card: card, in: s)
+            let o = HelpTests.origin(cursor: p, card: card, in: s)
             XCTAssertFalse(CGRect(origin: o, size: card).intersects(HelpTipLogic.cursorRect(p)), "\(p)")
         }
     }

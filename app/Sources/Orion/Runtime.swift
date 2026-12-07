@@ -38,8 +38,9 @@ struct Runtime {
     var stamp: URL { support.appendingPathComponent(".last-ytdlp-upgrade") }
 
     /// The whole environment yt-dlp runs in (Downloader): PATH = the App Support yt-dlp, then the
-    /// bundled tools (yt-dlp's --extract-audio finds ffmpeg there), then the system's.
-    func environment(passing env: [String: String] = ProcessInfo.processInfo.environment) -> [String: String] {
+    /// bundled tools (yt-dlp's --extract-audio finds ffmpeg there), then the system's. Nothing of the
+    /// app's own environment is passed on (ORION_* overrides are read by the app itself).
+    var environment: [String: String] {
         ["PATH": "\(supportBin.path):\(binDir.path):/usr/bin:/bin", "HOME": NSHomeDirectory()]
     }
 

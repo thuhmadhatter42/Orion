@@ -46,7 +46,7 @@ function beatKeyClosedCheck() {
 //   Beat Key is not installed (a fresh install): every plug-in starts ticked.
 //   Beat Key IS installed (an update): a plug-in starts ticked only when its bundle is already on disk, so a
 //   Mac that declined a format never gets it forced on, and a Mac that has one gets it updated in the same run.
-// system.files.fileExistsAtPath(path) -> Boolean. Paths are the ones PluginUpdate.formats / the plug-in packages use.
+// system.files.fileExistsAtPath(path) -> Boolean. Paths are the ones the plug-in packages install to (plugin-pkgs.sh).
 function beatKeyAlreadyInstalled() {
   try {
     return !!(system.files.fileExistsAtPath('/Applications/Beat Key.app') || system.files.fileExistsAtPath('/Applications/Orion.app'));

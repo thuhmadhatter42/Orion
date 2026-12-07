@@ -105,6 +105,9 @@ final class FaceplateTests: XCTestCase {
         XCTAssertEqual(PocketFooter.usable, 344)
         XCTAssertTrue(PocketFooter.fits)
         XCTAssertLessThanOrEqual(PocketFooter.width, PocketFooter.usable)
+        // the row is SETTINGS, HELP, Spacer(min gap), OPEN: three HStack spacings plus the spacer's minimum
+        let chips = PocketFooter.chipTitles.map { FooterChip.width($0) }.reduce(0, +)
+        XCTAssertEqual(PocketFooter.width, chips + PocketFooter.gap * 4)
         for t in PocketFooter.chipTitles {
             XCTAssertEqual(FooterChip.width(t), FooterChip.textWidth(t) + FooterChip.padding * 2, t)
         }
@@ -278,6 +281,7 @@ final class FaceplateTests: XCTestCase {
         // the downloads folder override is read by the app itself (Doctor.downloadsFolder), not passed to yt-dlp
         XCTAssertEqual(Doctor.downloadsFolder(env: ["ORION_DOWNLOADS": "/tmp/dl"]).path, "/tmp/dl")
         XCTAssertEqual(Downloader.appDefault(rt, env: ["ORION_DOWNLOADS": "/tmp/dl"]).downloads.path, "/tmp/dl")
-        XCTAssertNil(rt.environment(passing: ["ORION_DOWNLOADS": "/tmp/dl"])["ORION_DOWNLOADS"])
+        XCTAssertEqual(Set(rt.environment.keys), ["PATH", "HOME"], "yt-dlp gets PATH and HOME only")
+        XCTAssertNil(Downloader.appDefault(rt, env: ["ORION_DOWNLOADS": "/tmp/dl"]).environment["ORION_DOWNLOADS"])
     }
 }

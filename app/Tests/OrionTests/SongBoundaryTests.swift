@@ -39,8 +39,8 @@ final class SongBoundaryTests: XCTestCase {
     func testBoundaryStartsTheReadingOver() {
         var s = LiveSession()
         s.begin(why: "test")
-        s.feed(.reading(reading()), now: t0)
-        s.feed(.boundary(LiveBoundary(reason: .audio)), now: t0 + 2)
+        s.feed(.reading(reading()))
+        s.feed(.boundary(LiveBoundary(reason: .audio)))
         XCTAssertEqual(s.state, .listening)
     }
 
@@ -124,6 +124,26 @@ final class SongBoundaryTests: XCTestCase {
         XCTAssertEqual(recents.readings.first?.keys.first?.name, "Am")
     }
 
+    /// The core reports song changes by snapshot, so a flush's title echo can be folded into a gap reset
+    /// or an audio boundary and never arrive. Any song change ends the wait: readings count again.
+    func testAnyNewSongEndsTheWaitForTheFlush() {
+        for change in [LiveEvent.reset, .boundary(LiveBoundary(reason: .audio))] {
+            let w = FakeWatcher(), sig = FakeSignal()
+            let tracker = SongTracker(makeWatcher: { w }, now: { self.t0 })
+            tracker.begin(signal: sig)
+            tracker.observe(.ready)
+            w.change?("Artist - Second Beat")
+            XCTAssertTrue(tracker.awaitingFlush)
+            tracker.observe(change)
+            XCTAssertFalse(tracker.awaitingFlush, "\(change)")
+            XCTAssertFalse(tracker.observe(.reading(reading("Am", 90))))
+            XCTAssertNotNil(tracker.song?.best, "\(change)")
+            XCTAssertTrue(tracker.newSong())                      // New Song's wait ends the same way
+            tracker.observe(change)
+            XCTAssertFalse(tracker.observe(.reading(reading("Am", 90))), "\(change)")
+        }
+    }
+
     func testTitleRightAfterAnAudioBoundaryNamesThatSong() {
         var clock = t0
         let w = FakeWatcher()
@@ -164,6 +184,22 @@ final class SongBoundaryTests: XCTestCase {
         XCTAssertEqual(TitleTracker.current(tabs + sp), "Artist - Song")
         XCTAssertEqual(TitleTracker.current(tabs), "Beat One")
         XCTAssertNil(TitleTracker.current(tabs + [NowPlayingEntry(key: "brave:14", identity: "B", title: "B")]))
+    }
+
+    /// A player that refuses Automation (or whose script fails) is logged once per Listen, not every poll and
+    /// never silently: title splitting stops for that player and the log says why.
+    func testScriptFailureIsLoggedOncePerPlayer() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        var said = Set<String>()
+        let refused: NSDictionary = [NSAppleScript.errorNumber: -1743, NSAppleScript.errorMessage: "Not authorized to send Apple events to Spotify."]
+        NowPlayingWatcher.noteFailure("com.spotify.client", refused, said: &said)
+        NowPlayingWatcher.noteFailure("com.spotify.client", refused, said: &said)
+        NowPlayingWatcher.noteFailure("com.brave.Browser", [NSAppleScript.errorNumber: -1728], said: &said)
+        XCTAssertEqual(lines.count, 2, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines[0].contains("com.spotify.client") && lines[0].contains("-1743") && lines[0].contains("Automation"), lines[0])
+        XCTAssertTrue(lines[1].contains("com.brave.Browser") && lines[1].contains("-1728"), lines[1])
     }
 
     func testWatcherOnlyRunsInTheApp() {

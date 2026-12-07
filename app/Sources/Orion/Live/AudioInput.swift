@@ -83,10 +83,13 @@ enum PCM {
 
 /// Mono float32 at any rate -> 44.1 kHz (AVAudioConverter keeps its filter state between calls,
 /// so the pieces join without clicks). Pass-through when the rate already matches.
+/// A failed conversion yields no samples (the LCD then says NO SOUND); its first failure is logged, once per
+/// Resampler (one per Listen start or format change), so the log tells it apart from a silent source.
 final class Resampler {
     private let converter: AVAudioConverter?
     private let inFormat: AVAudioFormat
     private let outFormat: AVAudioFormat
+    private var failed = false
 
     init?(from rate: Double, to target: Double = Double(CoreLive.sampleRate)) {
         guard let i = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: rate, channels: 1, interleaved: false),
@@ -99,11 +102,13 @@ final class Resampler {
 
     func process(_ samples: [Float]) -> [Float] {
         guard let conv = converter, !samples.isEmpty else { return samples }
-        guard let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: AVAudioFrameCount(samples.count)) else { return [] }
+        guard let inBuf = AVAudioPCMBuffer(pcmFormat: inFormat, frameCapacity: AVAudioFrameCount(samples.count)) else {
+            return fail("no input buffer for \(samples.count) frames")
+        }
         inBuf.frameLength = AVAudioFrameCount(samples.count)
         samples.withUnsafeBufferPointer { inBuf.floatChannelData![0].update(from: $0.baseAddress!, count: samples.count) }
         let cap = AVAudioFrameCount(Double(samples.count) * outFormat.sampleRate / inFormat.sampleRate) + 64
-        guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: cap) else { return [] }
+        guard let outBuf = AVAudioPCMBuffer(pcmFormat: outFormat, frameCapacity: cap) else { return fail("no output buffer for \(cap) frames") }
         var fed = false
         var err: NSError?
         conv.convert(to: outBuf, error: &err) { _, status in
@@ -112,8 +117,17 @@ final class Resampler {
             status.pointee = .haveData
             return inBuf
         }
-        guard err == nil, let d = outBuf.floatChannelData else { return [] }
+        if let err { return fail("AVAudioConverter: \(err)") }
+        guard let d = outBuf.floatChannelData else { return fail("no output samples") }
         return Array(UnsafeBufferPointer(start: d[0], count: Int(outBuf.frameLength)))
+    }
+
+    private func fail(_ why: String) -> [Float] {
+        if !failed {
+            failed = true
+            AppLog.log("resampler: \(Int(inFormat.sampleRate)) Hz -> \(Int(outFormat.sampleRate)) Hz failed (\(why)); this capture hears nothing")
+        }
+        return []
     }
 }
 
@@ -163,6 +177,9 @@ final class InputCapture: AudioCapture {
     var onDrop: ((CaptureDrop) -> Void)?
     private let engine = AVAudioEngine()
     private var running = false
+    var isRunning: Bool { running }
+    /// Bumped by every start() and stop(): a permission answer for an older start() is stale and starts nothing.
+    private(set) var attempt = 0
     private var configObserver: NSObjectProtocol?
     private var sink: (([Float]) -> Void)?
     private var tapRate = 0.0
@@ -176,23 +193,33 @@ final class InputCapture: AudioCapture {
     }
 
     func start(onSamples: @escaping ([Float]) -> Void, onError: @escaping (String) -> Void) {
+        attempt += 1
         switch SystemPermissions.shared.state(.microphone) {
         case .granted:
             begin(onSamples, onError)
         case .notDetermined:
-            AVCaptureDevice.requestAccess(for: .audio) { ok in
-                DispatchQueue.main.async {
-                    if ok { self.begin(onSamples, onError); return }
-                    AppLog.log("input capture: microphone refused at the system prompt; opening the permission guide")
-                    PermissionGuide.shared.need(.microphone, why: "Listen on an input")
-                    onError(InputCapture.deniedText)
-                }
+            let mine = attempt
+            AVCaptureDevice.requestAccess(for: .audio) { [weak self] ok in
+                DispatchQueue.main.async { self?.accessAnswered(ok, attempt: mine, onSamples: onSamples, onError: onError) }
             }
         case .denied:
             AppLog.log("input capture: microphone not allowed; opening the permission guide")
             PermissionGuide.shared.need(.microphone, why: "Listen on an input")
             onError(InputCapture.deniedText)
         }
+    }
+
+    /// The system prompt's answer (main queue). Listen stopped (or restarted) while the prompt was up: nothing starts.
+    func accessAnswered(_ ok: Bool, attempt asked: Int, onSamples: @escaping ([Float]) -> Void,
+                        onError: @escaping (String) -> Void) {
+        guard asked == attempt else {
+            AppLog.log("input capture: microphone \(ok ? "allowed" : "refused") at the system prompt after Listen was stopped; not starting")
+            return
+        }
+        if ok { begin(onSamples, onError); return }
+        AppLog.log("input capture: microphone refused at the system prompt; opening the permission guide")
+        PermissionGuide.shared.need(.microphone, why: "Listen on an input")
+        onError(InputCapture.deniedText)
     }
 
     private func begin(_ onSamples: @escaping ([Float]) -> Void, _ onError: @escaping (String) -> Void) {
@@ -287,6 +314,7 @@ final class InputCapture: AudioCapture {
     static let lostText = "THE INPUT WENT AWAY · CHECK IT AND START LISTENING AGAIN"
 
     func stop() {
+        attempt += 1
         if let o = configObserver { NotificationCenter.default.removeObserver(o); configObserver = nil }
         guard running else { return }
         running = false

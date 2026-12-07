@@ -5,7 +5,9 @@
 # Three phases. 1: read-only checks, nothing changes anywhere; any failure stops here.
 # 2: publish: tag + push main + push tag, pkg and beat-key-latest.json to the FLR site on Sofia,
 # and last (the step every installed Beat Key sees) the GitHub release.
-# 3: final check: download page answers 303 and beat-key-latest.json names <V>; only then PUBLISHED.
+# 3: final check: download page answers 303, beat-key-latest.json names <V>, and the Sparkle feed every
+# installed Beat Key reads (SUFeedURL, releases/latest/download/appcast.xml) names <V> with an enclosure
+# that answers 200; only then PUBLISHED.
 # The whole run is also appended with timestamps to app/build/publish-<V>.log.
 # Restarts, shuts down or logs out nothing.
 set -euo pipefail
@@ -23,6 +25,7 @@ REPO=thuhmadhatter42/Orion
 REMOTE_DIR='~/dev/fourletterrecords/beat-key-releases'
 REMOTE_JSON='~/dev/fourletterrecords/beat-key-latest.json'
 PAGE=https://fourletterrecords.com/account/download/beat-key
+ENCL=https://github.com/$REPO/releases/download/$TAG/Beat-Key-$V.pkg
 
 mkdir -p app/build
 LOG=app/build/publish-$V.log
@@ -48,6 +51,8 @@ grep -qF "<sparkle:version>$V</sparkle:version>" "$A" \
   && grep -qF 'sparkle:installationType="package"' "$A" \
   || fail "$A does not name $V (stale or test-feed build); run app/build.sh"
 ok "appcast.xml names $V"
+FEED=$(/usr/libexec/PlistBuddy -c 'Print :SUFeedURL' app/Info.plist) || fail "could not read SUFeedURL from app/Info.plist"
+ok "Sparkle feed is $FEED"
 [ "$(git symbolic-ref --short -q HEAD)" = main ] || fail "not on branch main (the script pushes main and tags HEAD); git switch main"
 [ -z "$(git status --porcelain --untracked-files=no)" ] || fail "tracked files have uncommitted changes; commit or restore them, then rebuild"
 ok "HEAD is main, tracked files clean"
@@ -77,4 +82,11 @@ ok "download page answers 303"
 JSON=$("$SSH_RC" "$HOST" "cat $REMOTE_JSON") || fail "could not read $REMOTE_JSON on $HOST"
 grep -qF "\"version\": \"$V\"" <<<"$JSON" || fail "$REMOTE_JSON on $HOST says '$JSON', expected version $V"
 ok "beat-key-latest.json names $V"
+FEEDXML=$(curl -sfL "$FEED") || fail "could not read the Sparkle feed $FEED"
+grep -qF "<sparkle:version>$V</sparkle:version>" <<<"$FEEDXML" \
+  || fail "the Sparkle feed $FEED does not name $V (release not 'latest', or a stale appcast asset): installed copies will not update"
+grep -qF "url=\"$ENCL\"" <<<"$FEEDXML" || fail "the Sparkle feed $FEED does not point at $ENCL"
+ECODE=$(curl -sIL -o /dev/null -w '%{http_code}' "$ENCL") || fail "could not reach $ENCL"
+[ "$ECODE" = 200 ] || fail "$ENCL answered $ECODE, expected 200"
+ok "Sparkle feed names $V and its pkg answers 200"
 echo "PUBLISHED $V"

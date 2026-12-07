@@ -214,7 +214,6 @@ struct SSLCapStyle: ButtonStyle {
     /// Send / action caps (J 2026-11-09: smaller caps, bigger legends); caps in a field's row
     /// pass Theme.H.lg so they stand as tall as the field.
     static let height: CGFloat = Theme.H.md
-    static let legendSize: CGFloat = Theme.T.labelSize
     static let sidePadding: CGFloat = 10
     static let ring: CGFloat = 1
 
@@ -284,6 +283,6 @@ private struct CapBody<Label: View>: View {
             // a lit cap glows (the house glow module draws it; High Contrast: none)
             .paletteGlow(HouseGlow.Full.litButton, palette, active: lit)
             .onHover { hover = $0 }
-            .animation(.easeOut(duration: 0.12), value: hover)
+            .animation(Theme.Motion.hover, value: hover)
     }
 }

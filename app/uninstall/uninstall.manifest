@@ -22,6 +22,12 @@ user     Library/HTTPStorages/com.jshriver.orion
 user     Library/WebKit/com.jshriver.orion
 user     Library/Saved Application State/com.jshriver.orion.savedState
 
+# The DAW scripts Beat Key installs when the user clicks Install in a Send to DAW setup step (AbletonDriver,
+# BitwigDriver, ReaperDriver). Always removed: left behind, Live keeps a BeatKey control surface listening on UDP 11041.
+user     Music/Ableton/User Library/Remote Scripts/BeatKey
+user     Documents/Bitwig Studio/Controller Scripts/Beat Key
+user     Library/Application Support/REAPER/Scripts/Beat Key Listener.lua
+
 # Kept when the user ticks "Keep my settings": the YouTube sign-in (youtube-cookies.txt) and what is left of
 # Application Support/Orion, the MIDI and script hand-offs for the DAWs, and the preferences (colour, shortcuts).
 data     Library/Application Support/Orion

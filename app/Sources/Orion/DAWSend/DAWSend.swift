@@ -107,7 +107,7 @@ struct SendOutcome {
     let daw: DAW
     let ok: Bool
     let message: String
-    /// Accessibility not allowed yet: nothing sent; `promptShown` = the system prompt is up.
+    /// Accessibility not allowed yet: nothing sent (the permission guide is opened).
     var permission: AXPermissionPending? = nil
 }
 
@@ -319,14 +319,16 @@ enum DAWSendController {
 }
 
 /// The three Reading-menu items. Disabled until there is a reading (send) / a DAW that can say
-/// what is selected (analyze).
+/// what is selected (analyze). Send acts on the reading on show (PocketState.shown): Listen's while it is on.
 struct DAWSendMenuItems: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var live: LiveController
+    @ObservedObject var model: FaceplateModel
     @ObservedObject var shortcuts: ShortcutStore
     @ObservedObject private var watcher = DAWWatcher.shared
 
     var body: some View {
-        let r = MidiExport.current(engine.state)
+        let r = PocketState.shown(engine.state, live: live.state, page: model.pager)
         let usable = r.map { $0.bpm != nil || !$0.keys.isEmpty } ?? false
         let target = watcher.target
         Divider()

@@ -146,6 +146,20 @@ final class HouseRetrofitTests: XCTestCase {
         XCTAssertEqual(QuickKeys.tipDisplay("nope"), "no shortcut")
     }
 
+    /// A rebind in Quick Keys shows in the help tips at once (they were static lets: the old chord until relaunch).
+    @MainActor
+    func testTipsFollowARebindWithoutARelaunch() {
+        let qk = QuickKeys.shared
+        let before = qk.chord(for: "listen")
+        let old = HelpText.listen, oldAll = HelpText.all      // read before the rebind, as a running app has
+        XCTAssertTrue(oldAll.contains(old))
+        defer { qk.set("listen", to: before, reassign: true) }
+        let chord = QuickChord(key: "9", mods: [.control, .option, .command])
+        guard case .ok = qk.set("listen", to: chord, reassign: true) else { return XCTFail("could not rebind") }
+        XCTAssertTrue(HelpText.listen.body.contains(chord.display), HelpText.listen.body)
+        XCTAssertTrue(HelpText.all.contains(HelpText.listen), "the window's list reads the same tip")
+    }
+
     // MARK: report
 
     func testTheReportDoorsExist() throws {
@@ -190,6 +204,12 @@ final class HouseRetrofitTests: XCTestCase {
         for c in ["Caches", "HTTPStorages", "WebKit"] { XCTAssertTrue(has("user", "Library/\(c)/\(House.bundleID)"), c) }
         XCTAssertTrue(has("user", "Library/Saved Application State/\(House.bundleID).savedState"))
         XCTAssertFalse(m.contains { $0.value.contains("APP_NAME") || $0.value.contains("BUNDLE_ID") })
+        // the DAW scripts Beat Key installs (Send to DAW › Install), from the drivers' own default paths
+        let home = FileManager.default.homeDirectoryForCurrentUser.path + "/"
+        func rel(_ u: URL) -> String { String(u.path.dropFirst(home.count)) }
+        XCTAssertTrue(has("user", rel(AbletonDriver().scriptFolder)), "AbletonDriver.scriptFolder")
+        XCTAssertTrue(has("user", rel(BitwigDriver().installedScript.deletingLastPathComponent())), "BitwigDriver.installedScript's folder")
+        XCTAssertTrue(has("user", rel(ReaperDriver().installedScript)), "ReaperDriver.installedScript")
     }
 
     func testTheManifestParsesAndTheBundledScriptRuns() throws {

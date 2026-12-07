@@ -41,11 +41,8 @@ struct MenuBarReadout: Equatable {
     /// The engine's reading: the finished download, or the file paged to on the LCD.
     static func of(_ state: ViewState, page: Int, factor: TempoFactor,
                    choice: KeyChoice? = SpellingSettings.shared.manualKey) -> MenuBarReadout {
+        if let f = state.fileReading(page: page) { return of(f.result, factor: factor, choice: choice) }
         switch state {
-        case .done(let r):
-            return of(r, factor: factor, choice: choice)
-        case .analyzed(let rs) where !rs.isEmpty:
-            return of(rs[min(max(page, 0), rs.count - 1)], factor: factor, choice: choice)
         case .working(let s):
             return MenuBarReadout(text: nil, lamp: .listening, detail: Faceplate.stageText(s).capitalized)
         default:
@@ -63,7 +60,7 @@ struct MenuBarReadout: Equatable {
             return MenuBarReadout(text: nil, lamp: nil, detail: "Listening stopped")
         case .listening:
             return MenuBarReadout(text: nil, lamp: .listening, detail: "Listening · \(source)")
-        case .reading(let r), .locked(let r):
+        case .reading(let r):
             let m = of(r, factor: factor, lamp: live.lamp, status: live.status(source: source), held: held,
                        choice: choice)
             // No key in the menu bar until Beat Key is sure (green): an unsure guess is not a key.
@@ -316,8 +313,14 @@ extension PocketActions {
             if step < 0 { model.pager.previous() } else { model.pager.next() }
         }
         let download = {
-            guard Faceplate.isLit(model.url, busy: engine.state.isBusy),
-                  Faceplate.loginPrompt(engine.state, url: model.url) == nil else { NSSound.beep(); return }
+            guard Faceplate.isLit(model.url, busy: engine.state.isBusy) else {
+                log("download refused (beep): " + (engine.state.isBusy ? "a job is running" : "the field holds no http link"))
+                NSSound.beep(); return
+            }
+            guard Faceplate.loginPrompt(engine.state, url: model.url) == nil else {
+                log("download refused (beep): YouTube asks for a login first")
+                NSSound.beep(); return
+            }
             log("download")
             model.lastAction = .download
             engine.download(model.url.trimmingCharacters(in: .whitespacesAndNewlines))

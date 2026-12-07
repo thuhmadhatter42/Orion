@@ -127,6 +127,14 @@ refuses "AU MIDI missing" "bundle not found" env BEATKEY_AU_MIDI="$W/nope/Beat K
 ditto "$OUTB/Beat Key.component" "$W/unsigned/Beat Key.component"; codesign --remove-signature "$W/unsigned/Beat Key.component" 2>/dev/null
 refuses "an unsigned AU" "not signed or its seal is broken" env BEATKEY_AU="$W/unsigned/Beat Key.component" "$S" build "$W/out6"
 refuses "a version that is not N.N.N" "not major.minor.patch" env BEATKEY_VERSION=abc "$S" build "$W/out7"
+# a plug-in left from another version (BEATKEY_PLUGINS_PREBUILT=1 packs whatever is there) must not ship as this one
+refuses "plug-ins built at another version" "not this build's version 0.0.1" env BEATKEY_VERSION=0.0.1 "$S" build "$W/out10"
+mkdir -p "$W/failbin"; printf '#!/bin/sh
+[ "$1" = --analyze ] && exec /usr/bin/pkgbuild "$@"
+echo "pkgbuild: disk full" >&2; exit 1
+' > "$W/failbin/pkgbuild"; chmod 755 "$W/failbin/pkgbuild"
+refuses "a pkgbuild failure says REFUSED (and is logged)" "REFUSED: pkgbuild failed" env PATH="$W/failbin:$PATH" BEATKEY_PKG_LOG="$W/fail.log" "$S" build "$W/out11"
+grep -q 'REFUSED: pkgbuild failed' "$W/fail.log" 2>/dev/null && ok "the pkgbuild refusal is in BEATKEY_PKG_LOG" || bad "the pkgbuild refusal is in BEATKEY_PKG_LOG"
 
 echo "== without AAX"
 BEATKEY_SKIP_AAX=1 "$S" build "$W/noaax" >"$W/noaax.log" 2>&1 && ok "BEATKEY_SKIP_AAX=1 builds" || { bad "BEATKEY_SKIP_AAX=1 builds"; cat "$W/noaax.log"; }
