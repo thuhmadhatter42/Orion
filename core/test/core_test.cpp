@@ -7,7 +7,9 @@
  *   live       the worker: the snapshot equals what LiveAnalyzer says for the same chunks, the
  *              audio-thread path under the tripwire, new song, overflow, garbage samples,
  *              create / destroy in any order
- * Usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live ...]   (default: all)
+ *   exit       a process that exit()s with analyzers still open and the worker busy (an app quit
+ *              while Listening, a host quitting with a plug-in open) ends cleanly, not in an abort
+ * Usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live|exit ...]   (default: all)
  * It writes only inside the scratch folder.  Exit 0 = every check passed.
  */
 #include <atomic>
@@ -19,6 +21,7 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
@@ -556,11 +559,47 @@ void test_live() {
     CHECK(bk_analyzer_create(nullptr, err, sizeof err) == nullptr, "NULL config accepted");
 }
 
+// ------------------------------------------------------------------ exit
+// exit() runs every static destructor while the worker thread is still running.  Nothing the
+// worker or the log touches may be torn down by it: a joinable std::thread destroyed by exit()
+// aborts, and a worker locking a destroyed mutex aborts.  Each round forks a child that opens
+// analyzers, keeps the worker busy, and exit(0)s mid-work; the child must end with status 0.
+void test_exit() {
+    printf("== exit with the worker running\n");
+    const std::vector<float> x = clip(48000, 12.0, 120);
+    int clean = 0;
+    const int rounds = 8;
+    for (int round = 0; round < rounds; round++) {
+        fflush(stdout);
+        fflush(stderr);
+        const pid_t pid = fork();
+        if (pid == 0) {
+            char err[256];
+            if (bk_load_weights(g_weights.c_str(), err, sizeof err) != BK_OK) _exit(3);
+            bk_analyzer_config cfg = {48000, "test.host", "EXIT"};
+            bk_analyzer *a = bk_analyzer_create(&cfg, err, sizeof err);
+            bk_analyzer *b = bk_analyzer_create(&cfg, err, sizeof err);
+            if (!a || !b) _exit(4);
+            bk_analyzer_push(a, x.data(), x.size());
+            bk_analyzer_push(b, x.data(), x.size());
+            sleep_ms(round * 15);                  // exit at different points of the worker's work
+            exit(0);                               // no destroy: the quit path never ran it
+        }
+        int status = 0;
+        CHECK(pid > 0 && waitpid(pid, &status, 0) == pid, "fork/wait failed in round %d", round);
+        const bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        CHECK(ok, "round %d: the child ended with %s %d", round, WIFSIGNALED(status) ? "signal" : "status",
+              WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status));
+        clean += ok;
+    }
+    printf("  %d of %d exits clean\n", clean, rounds);
+}
+
 }  // namespace
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live ...]\n");
+        fprintf(stderr, "usage: core_test <weights.bkw> <scratch folder> [ring|log|bringup|file|live|exit ...]\n");
         return 2;
     }
     g_weights = argv[1];
@@ -578,6 +617,7 @@ int main(int argc, char **argv) {
     if (on("bringup")) test_bringup();      // must run before anything loads the weights
     if (on("file")) test_file();
     if (on("live")) test_live();
+    if (on("exit")) test_exit();
     printf("%d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

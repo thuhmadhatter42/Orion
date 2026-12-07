@@ -189,7 +189,7 @@ std::vector<Harmonic> harmonic_table() {
 
 // HPCP(size = 36, harmonics = 4, 25-3500 Hz, weightType = cosine, windowSize = 1, normalized = none)
 HpcpFrame hpcp(const std::vector<float> &freq, const std::vector<float> &mags, float reference) {
-    static const std::vector<Harmonic> table = harmonic_table();
+    static const std::vector<Harmonic> &table = *new const std::vector<Harmonic>(harmonic_table());   // never freed: see worker.cpp State
     const float windowSize = 1.0f, minFrequency = 25.0f, maxFrequency = 3500.0f;
     const int pcpSize = kHpcpSize;
     const float resolution = (float)(pcpSize / 12);

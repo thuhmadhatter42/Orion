@@ -1,6 +1,6 @@
 #!/bin/sh
 # core/test.sh: the core's gate (plan steps 3 and 6).  Needs no audio files and no Python.
-#   sh core/test.sh [ring|log|bringup|file|live ...]      (default: every test)
+#   sh core/test.sh [ring|log|bringup|file|live|exit ...]      (default: every test)
 #
 #  1. core/build.sh: universal objects (arm64 + x86_64, macOS 12.0 minimum, -Wall -Wextra -Werror).
 #  2. The public header compiles as plain C and as C++.
