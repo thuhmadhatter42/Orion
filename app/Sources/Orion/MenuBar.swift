@@ -313,8 +313,14 @@ extension PocketActions {
             if step < 0 { model.pager.previous() } else { model.pager.next() }
         }
         let download = {
-            guard Faceplate.isLit(model.url, busy: engine.state.isBusy),
-                  Faceplate.loginPrompt(engine.state, url: model.url) == nil else { NSSound.beep(); return }
+            guard Faceplate.isLit(model.url, busy: engine.state.isBusy) else {
+                log("download refused (beep): " + (engine.state.isBusy ? "a job is running" : "the field holds no http link"))
+                NSSound.beep(); return
+            }
+            guard Faceplate.loginPrompt(engine.state, url: model.url) == nil else {
+                log("download refused (beep): YouTube asks for a login first")
+                NSSound.beep(); return
+            }
             log("download")
             model.lastAction = .download
             engine.download(model.url.trimmingCharacters(in: .whitespacesAndNewlines))

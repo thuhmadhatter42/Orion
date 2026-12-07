@@ -110,11 +110,6 @@ enum HelpText {
 // MARK: the decision and the placement (pure, tested)
 
 enum HelpTipLogic {
-    /// A tip shows only in help mode, while hovered (or forced by an offscreen render).
-    static func shows(helpOn: Bool, hovering: Bool, forced: Bool = false) -> Bool {
-        helpOn && (hovering || forced)
-    }
-
     /// The native tooltip a control shows: its text with help off; none with help on, so the
     /// system's slow yellow tooltip never lands on top of the amber card.
     static func nativeTooltip(_ text: String, helpOn: Bool) -> String { helpOn ? "" : text }
@@ -160,16 +155,6 @@ enum HelpTipLogic {
     }
     /// Tests only: called for every placement the floating card computes.
     static var onPlace: ((Placement) -> Void)?
-
-    /// Where the card goes for a control at `r` on a surface of `size`: its left edge (centred on
-    /// the control, kept inside the margins) and whether it sits below the control (else above).
-    /// Below unless the room there is short and there is more above.
-    static func place(_ r: CGRect, in size: CGSize, width: CGFloat = HelpCard.width) -> (x: CGFloat, below: Bool) {
-        let x = min(max(r.midX - width / 2, margin), max(margin, size.width - width - margin))
-        let roomBelow = size.height - r.maxY - gap - margin
-        let roomAbove = r.minY - gap - margin
-        return (x, roomBelow >= 72 || roomBelow >= roomAbove)
-    }
 
     /// The card's offset from the mouse, down-right like a tooltip (J 2026-11-09: cards appear at
     /// the mouse, like every other help style thing).
@@ -232,11 +217,6 @@ enum HelpTipLogic {
         return (CGPoint(x: x, y: y), next)
     }
 
-    /// The same rule with no memory of the last side (first frame, tests).
-    static func cardOrigin(cursor p: CGPoint, card: CGSize, in bounds: CGSize) -> CGPoint {
-        followOrigin(cursor: p, card: card, in: bounds).origin
-    }
-
     /// Things that should never happen, logged once each (a hover would repeat them every frame).
     private static var loggedOnce = Set<String>()
     static func logOnce(_ line: String) {
@@ -290,20 +270,14 @@ enum HelpTipLogic {
         var covers: CGFloat
     }
 
-    /// The same as `cardOrigin(cursor:card:in:)`, but the card never covers the hovered control and
-    /// prefers not to cover the others (J 2026-11-17: DOWNLOAD's card covered ANALYZE, then
-    /// SEND TO AUTO-TUNE's covered itself, EXPORT MIDI, HELP and ADVANCED). `control` is the
-    /// hovered control's frame, `others` every frame the card would rather keep off.
+    /// The one placement FloatingHelpCard calls. It starts from `followOrigin`; then, unless `follow`, the card
+    /// never covers the hovered control and prefers not to cover the others (J 2026-11-17: DOWNLOAD's card
+    /// covered ANALYZE, then SEND TO AUTO-TUNE's covered itself, EXPORT MIDI, HELP and ADVANCED). `control` is
+    /// the hovered control's frame, `others` every frame the card would rather keep off.
     /// J 2026-11-22: the card stays next to the pointer. It sits down-right of it when that covers
     /// nothing; otherwise it tries only the spots adjacent to the pointer / the hovered control
     /// and takes the one covering least (a neighbour may be covered when nothing adjacent is
     /// clear, like any tooltip). Never the pointer or the hovered control, always inside the surface.
-    static func cardOrigin(cursor p: CGPoint, card: CGSize, in bounds: CGSize,
-                           control: CGRect, avoiding others: [CGRect]) -> CGPoint {
-        var side = FollowSide()
-        return plan(cursor: p, card: card, in: bounds, control: control, avoiding: others, side: &side).origin
-    }
-
     /// `follow` = a hover card over a big surface (the key wheel): the card sits next to the mouse
     /// and nothing else decides where it goes (the hovered "control" is the whole wheel; keeping
     /// off it threw the card above or below it, b982707). Without `follow` (help mode's
@@ -569,7 +543,7 @@ private struct HelpCardHost: View {
 }
 
 /// The card at the mouse: down-right of the pointer, following it, flipped and kept inside the
-/// surface (HelpTipLogic.cardOrigin). No mouse (an offscreen render's forced tip) = the
+/// surface (HelpTipLogic.plan). No mouse (an offscreen render's forced tip) = the
 /// control's centre stands in for it.
 private struct FloatingHelpCard: View {
     let tip: HelpTip

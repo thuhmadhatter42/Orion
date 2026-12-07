@@ -39,20 +39,6 @@ final class HelpTests: XCTestCase {
 
     // MARK: the decision
 
-    func testTipIsInertWhenHelpIsOff() {
-        for hovering in [false, true] {
-            for forced in [false, true] {
-                XCTAssertFalse(HelpTipLogic.shows(helpOn: false, hovering: hovering, forced: forced))
-            }
-        }
-    }
-
-    func testTipShowsOnHoverWhenHelpIsOn() {
-        XCTAssertTrue(HelpTipLogic.shows(helpOn: true, hovering: true))
-        XCTAssertFalse(HelpTipLogic.shows(helpOn: true, hovering: false))
-        XCTAssertTrue(HelpTipLogic.shows(helpOn: true, hovering: false, forced: true))
-    }
-
     func testNativeTooltipStepsAsideInHelpMode() {
         XCTAssertEqual(HelpTipLogic.nativeTooltip("New song · reset", helpOn: false), "New song · reset")
         XCTAssertEqual(HelpTipLogic.nativeTooltip("New song · reset", helpOn: true), "")
@@ -72,20 +58,13 @@ final class HelpTests: XCTestCase {
 
     // MARK: the placement
 
-    func testCardStaysInsideAndOffTheControl() {
-        let size = CGSize(width: 552, height: 700)
-        let w = HelpCard.width
-        for r in [CGRect(x: 0, y: 40, width: 30, height: 14),          // far left
-                  CGRect(x: 530, y: 40, width: 20, height: 14),        // far right
-                  CGRect(x: 200, y: 660, width: 80, height: 16),       // the footer
-                  CGRect(x: 100, y: 300, width: 300, height: 84)] {    // the keyboard
-            let p = HelpTipLogic.place(r, in: size)
-            XCTAssertGreaterThanOrEqual(p.x, HelpTipLogic.margin)
-            XCTAssertLessThanOrEqual(p.x + w, size.width - HelpTipLogic.margin)
-        }
-        XCTAssertTrue(HelpTipLogic.place(CGRect(x: 200, y: 40, width: 80, height: 14), in: size).below)
-        XCTAssertFalse(HelpTipLogic.place(CGRect(x: 200, y: 660, width: 80, height: 16), in: size).below,
-                       "near the bottom the card goes above")
+    /// Where the app puts a card: HelpTipLogic.plan, the one placement FloatingHelpCard calls, from a fresh side
+    /// (no memory of the last mouse move). With no control (`follow`), the card only follows the mouse.
+    static func origin(cursor p: CGPoint, card: CGSize, in bounds: CGSize,
+                       control: CGRect? = nil, avoiding others: [CGRect] = []) -> CGPoint {
+        var side = HelpTipLogic.FollowSide()
+        return HelpTipLogic.plan(cursor: p, card: card, in: bounds, control: control ?? .null, avoiding: others,
+                                 follow: control == nil, side: &side).origin
     }
 
     // MARK: the table
@@ -336,7 +315,7 @@ final class HelpTests: XCTestCase {
         let listen = CGRect(x: 20, y: 288, width: 200, height: 36)
         let others = [download, findKey, link, listen]
         for cursor in [CGPoint(x: 470, y: 215), CGPoint(x: 430, y: 220)] {
-            let o = HelpTipLogic.cardOrigin(cursor: cursor, card: card, in: bounds, control: download, avoiding: others)
+            let o = HelpTests.origin(cursor: cursor, card: card, in: bounds, control: download, avoiding: others)
             assertCardAtThePointer(o, card: card, bounds: bounds, control: download, pointer: cursor, "download \(cursor)")
             for n in [findKey, link, listen] { XCTAssertFalse(CGRect(origin: o, size: card).intersects(n), "card covers \(n)") }
         }
@@ -352,7 +331,7 @@ final class HelpTests: XCTestCase {
         let above = CGRect(x: 0, y: 130, width: 600, height: 64)
         let side = CGRect(x: 210, y: 196, width: 380, height: 40)        // and a block right beside it
         let cursor = CGPoint(x: 120, y: 215)
-        let o = HelpTipLogic.cardOrigin(cursor: cursor, card: card, in: bounds, control: control,
+        let o = HelpTests.origin(cursor: cursor, card: card, in: bounds, control: control,
                                         avoiding: [control, below, above, side])
         assertCardAtThePointer(o, card: card, bounds: bounds, control: control, pointer: cursor, "boxed in")
     }
@@ -362,11 +341,11 @@ final class HelpTests: XCTestCase {
         let card = CGSize(width: 212, height: 60)
         let control = CGRect(x: 100, y: 100, width: 80, height: 30)
         let p = CGPoint(x: 178, y: 110)     // at the control's right edge: down-right of the pointer is clear
-        XCTAssertEqual(HelpTipLogic.cardOrigin(cursor: p, card: card, in: bounds, control: control, avoiding: [control]),
-                       HelpTipLogic.cardOrigin(cursor: p, card: card, in: bounds))
+        XCTAssertEqual(HelpTests.origin(cursor: p, card: card, in: bounds, control: control, avoiding: [control]),
+                       HelpTests.origin(cursor: p, card: card, in: bounds))
         // deeper inside, the same card would sit on the control it explains: it moves off
         let inside = CGPoint(x: 120, y: 110)
-        let o = HelpTipLogic.cardOrigin(cursor: inside, card: card, in: bounds, control: control, avoiding: [control])
+        let o = HelpTests.origin(cursor: inside, card: card, in: bounds, control: control, avoiding: [control])
         XCTAssertFalse(CGRect(origin: o, size: card).intersects(control))
     }
 
@@ -377,7 +356,7 @@ final class HelpTests: XCTestCase {
         for y in stride(from: 0.0, to: 620.0, by: 40) { rects.append(CGRect(x: 0, y: y, width: 376, height: 36)) }
         for r in rects {
             let p = CGPoint(x: r.midX, y: r.midY)
-            let o = HelpTipLogic.cardOrigin(cursor: p, card: card, in: bounds, control: r, avoiding: rects)
+            let o = HelpTests.origin(cursor: p, card: card, in: bounds, control: r, avoiding: rects)
             assertCardAtThePointer(o, card: card, bounds: bounds, control: r, pointer: p, "row \(Int(r.minY))")
         }
     }
@@ -424,7 +403,7 @@ final class HelpTests: XCTestCase {
         let autoTune = CGRect(x: 188, y: 668, width: 148, height: 26)
         let others = Self.windowFrames
         let cursor = CGPoint(x: 220, y: 680)
-        let o = HelpTipLogic.cardOrigin(cursor: cursor, card: card, in: bounds, control: autoTune, avoiding: others)
+        let o = HelpTests.origin(cursor: cursor, card: card, in: bounds, control: autoTune, avoiding: others)
         assertCardAtThePointer(o, card: card, bounds: bounds, control: autoTune, pointer: cursor, "send to auto-tune")
     }
 
@@ -438,7 +417,7 @@ final class HelpTests: XCTestCase {
         let finder = CGRect(x: 140, y: 200, width: 100, height: 16)
         let group = CGRect(x: 48, y: 196, width: 200, height: 24)       // the row around the arrow
         let above = CGRect(x: 48, y: 120, width: 432, height: 60)       // the filename and BPM, readable
-        let o = HelpTipLogic.cardOrigin(cursor: CGPoint(x: 56, y: 208), card: card, in: bounds, control: prev,
+        let o = HelpTests.origin(cursor: CGPoint(x: 56, y: 208), card: card, in: bounds, control: prev,
                                         avoiding: [group, prev, counter, next, finder, above])
         let r = CGRect(origin: o, size: card)
         assertCardAtThePointer(o, card: card, bounds: bounds, control: prev, pointer: CGPoint(x: 56, y: 208), "prev arrow")
@@ -452,7 +431,7 @@ final class HelpTests: XCTestCase {
         var rects: [CGRect] = []
         for y in stride(from: 8.0, to: 290.0, by: 34) { rects.append(CGRect(x: 8, y: y, width: 360, height: 30)) }
         let hovered = rects[4]
-        let o = HelpTipLogic.cardOrigin(cursor: CGPoint(x: hovered.midX, y: hovered.midY), card: card, in: bounds,
+        let o = HelpTests.origin(cursor: CGPoint(x: hovered.midX, y: hovered.midY), card: card, in: bounds,
                                         control: hovered, avoiding: rects)
         let r = CGRect(origin: o, size: card)
         assertCardAtThePointer(o, card: card, bounds: bounds, control: hovered,

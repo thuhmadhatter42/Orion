@@ -919,6 +919,8 @@ struct Dial: View {
                     .padding(12)
                     .paletteGlow(HouseGlow.Full.litChip, palette, color: color)
                     .onAppear { if !reduceMotion && !Pocket.snapshot { DispatchQueue.main.async { spin = true } } }
+                    // the arc leaves when a key arrives; reset so it turns again the next time it appears
+                    .onDisappear { spin = false }
             }
             VStack(spacing: Theme.S.xs) {
                 keyName(key)

@@ -42,6 +42,24 @@ final class DropQueueTests: XCTestCase {
         XCTAssertEqual(rs.map(\.name), ["a.wav", "b.wav"])
     }
 
+    /// A dropped folder that cannot be listed is logged (no path: the domain and code), not silently empty.
+    func testAnUnreadableDroppedFolderIsLogged() throws {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("drop-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        try Data().write(to: dir.appendingPathComponent("a.wav"))
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: dir.path)
+        defer {
+            try? FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: dir.path)
+            try? FileManager.default.removeItem(at: dir)
+        }
+        XCTAssertEqual(Faceplate.expandFolders([dir]), [])
+        XCTAssertTrue(lines.contains { $0.contains("dropped folder could not be listed") }, lines.joined(separator: "\n"))
+        XCTAssertFalse(lines.contains { $0.contains(dir.lastPathComponent) }, "never a file name in the log")
+    }
+
     func testIdleSubmitStartsAtOnce() {
         let f = FakeLauncher()
         let e = Engine(runtime: rt(), jobs: f)
