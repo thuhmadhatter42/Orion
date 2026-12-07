@@ -153,6 +153,15 @@ struct FaceTest {
         // ×2 and pin, through the token
         face.model.setFactor(.double)
         check(face.model.state.factor == .double && face.model.state.bpm.map { abs($0 - 2 * (s.bpm ?? 0)) < 0.01 } ?? false, "×2 applied")
+        // the LCD shows the instance's BPM in use once: the factor is not applied twice (review F12)
+        for f in [TempoFactor.double, .half, .one] {
+            face.model.setFactor(f)
+            let st = face.model.state
+            let shown = PluginFace.result(st).flatMap { Tempo.text($0, factor: st.factor) }.flatMap(Double.init)
+            check(shown != nil && st.bpm != nil && abs(shown! - st.bpm!) < 0.051,
+                  "\(f): LCD shows \(shown.map { "\($0)" } ?? "nil"), the instance's BPM in use is \(st.bpm.map { "\($0)" } ?? "nil")")
+        }
+        face.model.setFactor(.double)
         face.model.togglePin("Am")
         check(face.model.state.pin == "Am" && face.model.state.key == "Am", "pin Am")
         spin(0.3)
