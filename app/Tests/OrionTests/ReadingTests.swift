@@ -197,6 +197,22 @@ final class ReadingTests: XCTestCase {
         XCTAssertTrue(store.readings.isEmpty)
     }
 
+    /// Saved history this build cannot read (a format change) is logged and kept aside, never wiped
+    /// silently by the next save.
+    func testUnreadableSavedHistoryIsLoggedAndKeptAside() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let d = defaults()
+        let old = Data(#"[{"something":"else"}]"#.utf8)
+        d.set(old, forKey: RecentStore.key)
+        let store = RecentStore(defaults: d)
+        XCTAssertTrue(store.readings.isEmpty)
+        XCTAssertTrue(lines.contains { $0.contains("recent readings") && $0.contains("could not be read") }, lines.joined(separator: "\n"))
+        store.record(result("a.wav"))
+        XCTAssertEqual(d.data(forKey: RecentStore.unreadableKey), old)
+    }
+
     func testPersistsAcrossLaunches() {
         let d = defaults()
         let a = RecentStore(defaults: d)
