@@ -21,6 +21,25 @@ final class InputDropTests: XCTestCase {
         wait(for: [exp], timeout: 1)
     }
 
+    // MARK: the permission prompt answered after Listen was stopped
+
+    /// First-ever Listen: the prompt is up, the user stops Listen, then clicks Allow. The mic must not start
+    /// (it used to, and the orange dot stayed on until quit).
+    func testAllowAfterStopNeverStartsTheMic() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        let c = InputCapture(deviceUID: nil, channel: 0)
+        var samples = 0, errors: [String] = []
+        let asked = c.attempt          // the start() whose prompt is up
+        c.stop()
+        c.accessAnswered(true, attempt: asked, onSamples: { _ in samples += 1 }, onError: { errors.append($0) })
+        XCTAssertFalse(c.isRunning)
+        XCTAssertEqual(samples, 0)
+        XCTAssertEqual(errors, [])
+        XCTAssertTrue(lines.contains { $0.contains("after Listen was stopped") }, lines.joined(separator: "\n"))
+    }
+
     // MARK: the pure decisions
 
     func testRecoveryRestartsRetriesOnceThenGivesUp() {
