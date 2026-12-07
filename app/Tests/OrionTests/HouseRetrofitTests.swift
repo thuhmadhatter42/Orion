@@ -146,6 +146,20 @@ final class HouseRetrofitTests: XCTestCase {
         XCTAssertEqual(QuickKeys.tipDisplay("nope"), "no shortcut")
     }
 
+    /// A rebind in Quick Keys shows in the help tips at once (they were static lets: the old chord until relaunch).
+    @MainActor
+    func testTipsFollowARebindWithoutARelaunch() {
+        let qk = QuickKeys.shared
+        let before = qk.chord(for: "listen")
+        let old = HelpText.listen, oldAll = HelpText.all      // read before the rebind, as a running app has
+        XCTAssertTrue(oldAll.contains(old))
+        defer { qk.set("listen", to: before, reassign: true) }
+        let chord = QuickChord(key: "9", mods: [.control, .option, .command])
+        guard case .ok = qk.set("listen", to: chord, reassign: true) else { return XCTFail("could not rebind") }
+        XCTAssertTrue(HelpText.listen.body.contains(chord.display), HelpText.listen.body)
+        XCTAssertTrue(HelpText.all.contains(HelpText.listen), "the window's list reads the same tip")
+    }
+
     // MARK: report
 
     func testTheReportDoorsExist() throws {

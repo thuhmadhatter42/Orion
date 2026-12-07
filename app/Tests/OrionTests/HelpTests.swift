@@ -162,8 +162,8 @@ final class HelpTests: XCTestCase {
     /// A tip a view uses must be in the table the window draws (no tip that only hovers).
     func testEveryTipUsedByAViewIsInTheSections() throws {
         let help = try source("HelpApp.swift")
-        let start = try XCTUnwrap(help.range(of: "static let sections"))
-        let end = try XCTUnwrap(help.range(of: "static let all"))
+        let start = try XCTUnwrap(help.range(of: "static var sections"))
+        let end = try XCTUnwrap(help.range(of: "static var all"))
         let block = String(help[start.lowerBound..<end.lowerBound])
         let skip: Set<String> = ["all", "sections", "problems", "checkAtLaunch", "permission", "manualLocked", "manualWheelReset", "maxBody"]
         let re = try NSRegularExpression(pattern: "HelpText\\.([A-Za-z]+)")

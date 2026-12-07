@@ -6,7 +6,7 @@ import SwiftUI
 extension AutoTuneSend {
     /// The Reading menu's shortcut for Send Key to Auto-Tune, "⌃⌥⌘A": read from its Quick Keys row
     /// ("sendAutoTune", QuickKeyTable.swift), the one place the menu item AND the help tips take it from,
-    /// so they cannot drift apart (and a rebind in Quick Keys shows in the tips at the next launch).
+    /// so they cannot drift apart (and a rebind in Quick Keys shows in the tips at once: they are computed).
     static var shortcutDisplay: String { QuickKeys.tipDisplay("sendAutoTune") }
 }
 

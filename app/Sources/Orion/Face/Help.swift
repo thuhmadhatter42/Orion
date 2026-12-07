@@ -61,25 +61,25 @@ enum HelpText {
     static let openAudio = HelpTip(title: "OPEN AUDIO", body: "Open audio file/s from Finder.")
     static let findKey = HelpTip(title: "ANALYZE", body: "Get BPM and key of the file. ← → page files.")
     /// The pocket's drop zone (a drop anywhere on the pocket, or a click: Analyze a File…).
-    static let dropZone = HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile")))
+    static var dropZone: HelpTip { HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile"))) }
     static let source = HelpTip(title: "SOURCE", body: "System Audio, External Input, or App Input.")
-    static let listen = HelpTip(title: "LISTEN", body: withKeys("Live BPM and key.", keys("listen")))
-    static let hold = HelpTip(title: "HOLD", body: withKeys("Freeze the reading. Click again to unfreeze.", keys("hold")))
-    static let reset = HelpTip(title: "NEW SONG", body: withKeys("Clear listen history.", keys("newSong")))
+    static var listen: HelpTip { HelpTip(title: "LISTEN", body: withKeys("Live BPM and key.", keys("listen"))) }
+    static var hold: HelpTip { HelpTip(title: "HOLD", body: withKeys("Freeze the reading. Click again to unfreeze.", keys("hold"))) }
+    static var reset: HelpTip { HelpTip(title: "NEW SONG", body: withKeys("Clear listen history.", keys("newSong"))) }
 
     // sending
-    static let sendDAW = HelpTip(title: "SEND TO DAW", body: withKeys("Send BPM and key to the open DAW.", keys("sendDAW")))
+    static var sendDAW: HelpTip { HelpTip(title: "SEND TO DAW", body: withKeys("Send BPM and key to the open DAW.", keys("sendDAW"))) }
     // the doctor's result on the LCD
     static let doctorResult = HelpTip(title: "DOCTOR RESULT", body: "OK · FIXED IT · FOUND A PROBLEM (see line below)")
-    static let autoTune = HelpTip(title: "SEND TO AUTO-TUNE", body: withKeys("Set key in Auto-Tune", keys("sendAutoTune")))
-    static let exportMidi = HelpTip(title: "EXPORT MIDI", body: withKeys("Export a MIDI file with tempo and key.", keys("exportMidi")))
+    static var autoTune: HelpTip { HelpTip(title: "SEND TO AUTO-TUNE", body: withKeys("Set key in Auto-Tune", keys("sendAutoTune"))) }
+    static var exportMidi: HelpTip { HelpTip(title: "EXPORT MIDI", body: withKeys("Export a MIDI file with tempo and key.", keys("exportMidi"))) }
 
     // the footer
     static let recent = HelpTip(title: "RECENT", body: "Past readings. Pick one to bring it back.")
-    static let settings = HelpTip(title: "SETTINGS", body: withKeys("Open Beat Key Settings.", keys("settings")))
+    static var settings: HelpTip { HelpTip(title: "SETTINGS", body: withKeys("Open Beat Key Settings.", keys("settings"))) }
     static let color = HelpTip(title: "COLOR", body: "Pick the display colour. Reset to Amber.")
     static let report = HelpTip(title: "REPORT", body: "Email a report with log attached.")
-    static let advanced = HelpTip(title: "ADVANCED", body: withKeys("Select to get the full Beat Key experience.", keys("advancedMode")))
+    static var advanced: HelpTip { HelpTip(title: "ADVANCED", body: withKeys("Select to get the full Beat Key experience.", keys("advancedMode"))) }
     /// The pocket's OPEN BEAT KEY ›.
     static let openWindow = HelpTip(title: "OPEN BEAT KEY", body: "Open the full window: YouTube, MIDI export, chords.")
     static let help = HelpTip(title: "HELP", body: "Help on. Hover for tips. Click to turn off.")
