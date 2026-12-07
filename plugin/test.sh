@@ -16,7 +16,7 @@
 #     (no window on screen).
 # The validator gate (auval, pluginval, Steinberg's validator) is plugin/validate.sh; it needs the
 # built bundles installed in ~/Library/Audio/Plug-Ins.
-# Scratch: plugin/build.noindex/test.XXXXXX, removed on every way out.  Logs go there, never to
+# Scratch: plugin/build.noindex/test.XXXXXX, removed when the run passes, kept (and named) when it fails.  Logs go there, never to
 # ~/Library/Logs.  Nothing is installed, signed or launched.
 set -e
 HERE=$(cd "$(dirname "$0")" && pwd)
@@ -30,7 +30,10 @@ mkdir -p "$OUT"
 WEIGHTS="$ROOT/models/deeptemp-k16-3.bkw"
 [ -f "$WEIGHTS" ] || fail "no weights at $WEIGHTS"
 TMP=$(mktemp -d "$OUT/test.XXXXXX")
-trap 'rm -rf "$TMP"' EXIT INT TERM
+# A run that passed leaves nothing; a run that failed (or was stopped) keeps its scratch, logs included,
+# and says where: the REFUSED / SEND lines that explain a FAIL live only there.
+trap 'rc=$?; if [ "$rc" -eq 0 ]; then rm -rf "$TMP"; else echo "logs kept in $TMP" >&2; fi' EXIT
+trap 'exit 130' INT TERM
 ARCHS="-arch arm64 -arch x86_64 -mmacosx-version-min=12.0"
 CXXF="$ARCHS -std=c++17 -Wall -Wextra -Werror -O2 -g"
 
