@@ -41,11 +41,8 @@ struct MenuBarReadout: Equatable {
     /// The engine's reading: the finished download, or the file paged to on the LCD.
     static func of(_ state: ViewState, page: Int, factor: TempoFactor,
                    choice: KeyChoice? = SpellingSettings.shared.manualKey) -> MenuBarReadout {
+        if let f = state.fileReading(page: page) { return of(f.result, factor: factor, choice: choice) }
         switch state {
-        case .done(let r):
-            return of(r, factor: factor, choice: choice)
-        case .analyzed(let rs) where !rs.isEmpty:
-            return of(rs[min(max(page, 0), rs.count - 1)], factor: factor, choice: choice)
         case .working(let s):
             return MenuBarReadout(text: nil, lamp: .listening, detail: Faceplate.stageText(s).capitalized)
         default:

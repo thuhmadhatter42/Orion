@@ -130,12 +130,7 @@ extension PocketState {
     static func shownReading(_ state: ViewState, live: LiveState, page: Pager,
                              choice: KeyChoice? = SpellingSettings.shared.manualKey) -> (result: Result, source: ShownSource)? {
         if live.isActive, let r = live.result { return (r.respelled(choice: choice), .listen) }
-        switch state {
-        case .done(let r): return (r.respelled(choice: choice), .file)
-        case .analyzed(let rs) where !rs.isEmpty:
-            return (rs[min(max(page.index, 0), rs.count - 1)].respelled(choice: choice), .file)
-        default: return nil
-        }
+        return state.fileReading(page: page.index).map { ($0.result.respelled(choice: choice), .file) }
     }
 
     static func shown(_ state: ViewState, live: LiveState, page: Pager) -> Result? {

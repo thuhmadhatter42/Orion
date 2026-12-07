@@ -8,15 +8,6 @@ extension MidiExport {
     /// (Once Tempo.text lands from the readout work, pass its decimal text here.)
     static func bpmValue(_ r: Result) -> Double? { r.bpmExact ?? r.bpm.flatMap(Double.init) }
 
-    /// The reading the window is showing: a finished download, or the first analysed file.
-    static func current(_ state: ViewState) -> Result? {
-        switch state {
-        case .done(let r): return r.respelled()
-        case .analyzed(let rs): return rs.first?.respelled()
-        default: return nil
-        }
-    }
-
     static func runPanel(for r: Result) {
         let key = r.keyInUse?.name
         let panel = NSSavePanel()
@@ -36,10 +27,13 @@ extension MidiExport {
 }
 
 /// The File menu item. Disabled until there is a reading with a tempo or a key.
+/// Acts on the reading on show (PocketState.shown): Listen's while it is on, else the file paged to.
 struct ExportMidiMenuItem: View {
     @ObservedObject var engine: Engine
+    @ObservedObject var live: LiveController
+    @ObservedObject var model: FaceplateModel
     var body: some View {
-        let r = MidiExport.current(engine.state)
+        let r = PocketState.shown(engine.state, live: live.state, page: model.pager)
         let usable = r.map { $0.bpm != nil || !$0.keys.isEmpty } ?? false
         Button("Export MIDI Tempo/Key File…") { if let r { MidiExport.runPanel(for: r) } }
             .quickKey("exportMidi")

@@ -12,6 +12,19 @@ enum ViewState: Equatable {
 
     var stageName: String? { if case .working(let s) = self { return s } else { return nil } }
     var isBusy: Bool { if case .working = self { return true } else { return false } }
+
+    /// THE pick of the file reading on show: the finished download (index nil), or the analysed file paged to,
+    /// clamped to the list at both ends. Raw (not respelled). PocketState.shownReading, Faceplate.readout,
+    /// MenuBarReadout.of and Rename all read it here; Listen's reading is laid over it by shownReading.
+    func fileReading(page: Int) -> (result: Result, index: Int?)? {
+        switch self {
+        case .done(let r): return (r, nil)
+        case .analyzed(let rs) where !rs.isEmpty:
+            let i = min(max(page, 0), rs.count - 1)
+            return (rs[i], i)
+        default: return nil
+        }
+    }
 }
 
 final class Engine: ObservableObject {

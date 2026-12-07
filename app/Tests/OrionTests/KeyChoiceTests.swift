@@ -59,7 +59,6 @@ final class KeyChoiceTests: XCTestCase {
                                   keys: [(given, 80), ("C", 10)], bpmExact: 120)
                 XCTAssertEqual(MenuBarReadout.of(read, choice: nil).text, "\(want) 120.0", given)
                 XCTAssertEqual(PocketState.shown(.done(read), live: .off, page: p)?.keys.first?.0, want, given)
-                XCTAssertEqual(MidiExport.current(.done(read))?.keys.first?.0, want, given)
                 guard case .result(let r, _, _, _, _) = Faceplate.readout(
                     .done(read), live: .off, liveSource: "", page: p, factor: .one, lastAction: .download,
                     note: nil, reference: 440, onCycleTempo: nil) else { return XCTFail(given) }
