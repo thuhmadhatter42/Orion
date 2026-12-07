@@ -176,7 +176,7 @@ struct AXDAWDriver: DAWDriver {
         }
         guard SystemPermissions.isGranted(.accessibility) else {
             AppLog.log("daw send: accessibility not allowed; nothing sent (the permission guide takes it from here)")
-            throw AXPermissionPending(promptShown: false)
+            throw AXPermissionPending()
         }
         guard let app = AXApps.running(d) else { throw DAWError("\(d.name) is not open.") }
         let tree = AXElement.app(pid: app.processIdentifier)

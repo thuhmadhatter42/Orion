@@ -216,13 +216,6 @@ struct CGKeys: AXKeys {
 /// Accessibility permission. The system prompt is shown at most once per launch.
 enum AXTrust {
     private static var prompted = false
-    static func isTrusted(prompt: Bool) -> Bool {
-        if SystemPermissions.isGranted(.accessibility) { return true }
-        guard prompt, !prompted else { return false }
-        prompted = true
-        let opts = [kAXTrustedCheckOptionPrompt.takeUnretainedValue() as String: true] as CFDictionary
-        return AXIsProcessTrustedWithOptions(opts)
-    }
 
     /// Not trusted yet: shows the system prompt the first time; true if it was shown just now.
     static func promptOnce() -> Bool {
@@ -234,10 +227,8 @@ enum AXTrust {
     }
 }
 
-/// Accessibility is not allowed yet. Nothing was sent; the controller stays quiet if the
-/// system prompt was just shown, else says the one line.
+/// Accessibility is not allowed yet. Nothing was sent; the permission guide takes it from here.
 struct AXPermissionPending: Error, CustomStringConvertible {
-    let promptShown: Bool
     var description: String { "Allow Beat Key in Accessibility, then send again" }
 }
 

@@ -107,7 +107,7 @@ struct SendOutcome {
     let daw: DAW
     let ok: Bool
     let message: String
-    /// Accessibility not allowed yet: nothing sent; `promptShown` = the system prompt is up.
+    /// Accessibility not allowed yet: nothing sent (the permission guide is opened).
     var permission: AXPermissionPending? = nil
 }
 
