@@ -86,6 +86,22 @@ final class DownloaderTests: XCTestCase {
         XCTAssertEqual(Downloader.explain(["ERROR: something odd", "see https://github.com/yt-dlp"]), "Download failed: ERROR: something odd")
     }
 
+    /// The exit code comes from a reaped status only: a waitpid that failed is not exit 0 (success).
+    func testExitCodeNeedsAReapedChild() {
+        XCTAssertEqual(SpawnRunner.exitCode(reaped: true, status: 0, timedOut: false), 0)
+        XCTAssertEqual(SpawnRunner.exitCode(reaped: true, status: 2 << 8, timedOut: false), 2)
+        XCTAssertEqual(SpawnRunner.exitCode(reaped: true, status: 9, timedOut: false), 137)   // SIGKILL
+        XCTAssertNil(SpawnRunner.exitCode(reaped: true, status: 9, timedOut: true))
+        XCTAssertEqual(SpawnRunner.exitCode(reaped: false, status: 0, timedOut: false), -1)
+    }
+
+    func testARealToolRunReportsItsExitCode() {
+        let r = SpawnRunner().run(URL(fileURLWithPath: "/bin/sh"), ["-c", "echo hi; exit 3"], environment: [:], timeout: 5)
+        XCTAssertEqual(r.code, 3)
+        XCTAssertEqual(r.out, "hi\n")
+        XCTAssertEqual(SpawnRunner().run(URL(fileURLWithPath: "/bin/sh"), ["-c", "exit 0"], environment: [:], timeout: nil).code, 0)
+    }
+
     func testSafeName() {
         XCTAssertEqual(Downloader.safeName(#"a/b: "c" 🔥"#), #"a_b_ _c_ 🔥"#)
         XCTAssertEqual(Downloader.safeName(" .. "), "audio")

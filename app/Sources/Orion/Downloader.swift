@@ -74,27 +74,53 @@ struct SpawnRunner: ToolRunner {
         }
         var status: Int32 = 0
         var timedOut = false
+        var waitErr: Int32 = 0
+        /// waitpid until it answers (EINTR = ask again); false = it failed and status means nothing.
+        func reap(_ flags: Int32) -> pid_t {
+            while true {
+                let r = waitpid(pid, &status, flags)
+                if r == -1 && errno == EINTR { continue }
+                if r == -1 { waitErr = errno }
+                return r
+            }
+        }
+        var reaped = false
         if let t = timeout {
             let deadline = Date().addingTimeInterval(t)
             while true {
-                let r = waitpid(pid, &status, WNOHANG)
-                if r == pid || r == -1 { break }
+                let r = reap(WNOHANG)
+                if r == pid { reaped = true; break }
+                if r == -1 { break }
                 if Date() >= deadline {
                     timedOut = true
                     killpg(pid, SIGKILL)
                     kill(pid, SIGKILL)
-                    waitpid(pid, &status, 0)
+                    reaped = reap(0) == pid
                     break
                 }
                 usleep(20_000)
             }
         } else {
-            waitpid(pid, &status, 0)
+            reaped = reap(0) == pid
         }
         // a timed-out tool's grandchildren may still hold the pipes: do not wait forever for them
         _ = g.wait(timeout: .now() + (timedOut ? 5 : 3600))
-        let code: Int32? = timedOut ? nil : ((status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f))
-        return ToolRun(argv: argv, code: code, out: String(decoding: out, as: UTF8.self), err: String(decoding: err, as: UTF8.self))
+        var errText = String(decoding: err, as: UTF8.self)
+        if !reaped && !timedOut {
+            let why = "\(exe.lastPathComponent): its exit status could not be read (waitpid: \(String(cString: strerror(waitErr))))"
+            AppLog.log("tool run: " + why)
+            errText += (errText.isEmpty ? "" : "\n") + why
+        }
+        return ToolRun(argv: argv, code: SpawnRunner.exitCode(reaped: reaped, status: status, timedOut: timedOut),
+                       out: String(decoding: out, as: UTF8.self), err: errText)
+    }
+
+    /// nil = timed out; -1 = the child was never reaped (no status to read: never "exit 0");
+    /// else the exit code, or 128 + the signal that ended it.
+    static func exitCode(reaped: Bool, status: Int32, timedOut: Bool) -> Int32? {
+        if timedOut { return nil }
+        guard reaped else { return -1 }
+        return (status & 0x7f) == 0 ? (status >> 8) & 0xff : 128 + (status & 0x7f)
     }
 }
 
