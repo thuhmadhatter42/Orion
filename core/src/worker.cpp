@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <mutex>
 #include <pthread.h>
 #include <thread>
@@ -214,7 +215,9 @@ bool serve(bk_analyzer &a) {
 
 void run(std::shared_ptr<std::atomic<bool>> stop) {
     pthread_setname_np("Beat Key analysis");
-    pthread_set_qos_class_self_np(BK_WORKER_QOS, 0);
+    if (const int rc = pthread_set_qos_class_self_np(BK_WORKER_QOS, 0))
+        logf("live", "the analysis thread could not take its low priority (QoS class %d): %s; it runs at the default class",
+             (int)BK_WORKER_QOS, strerror(rc));
     for (;;) {
         std::vector<std::shared_ptr<bk_analyzer>> list;
         {
