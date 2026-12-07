@@ -59,8 +59,15 @@ struct SnapshotLines {
                      "tuning_cents": r.has_tuning != 0 ? r.tuning_cents : NSNull()])
     }
 
+    /// One stream line as JSON. A value JSON cannot hold (NaN, infinity) makes JSONSerialization
+    /// raise an Objective-C exception that `try?` does not catch, so the object is checked first; a
+    /// line that cannot be written is said in beatkey.log and becomes "{}".
     static func json(_ obj: [String: Any]) -> String {
-        guard let d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else { return "{}" }
+        guard JSONSerialization.isValidJSONObject(obj),
+              let d = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else {
+            AppLog.log("listen: a stream line could not be written as JSON (a value is not a finite number): \(obj)")
+            return "{}"
+        }
         return String(decoding: d, as: UTF8.self)
     }
 }
