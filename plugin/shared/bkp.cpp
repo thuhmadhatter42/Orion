@@ -969,8 +969,7 @@ int bkp_clip_end(bkp_instance *p, const char *how, bk_reading *out, char *err, s
     }
     {
         std::lock_guard<std::mutex> g(p->mu);
-        p->held = r;
-        p->has_held = true;
+        set_held(p, true, r);
         if (bk_ready()) p->why_not.clear();
     }
     if (out) *out = r;
