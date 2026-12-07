@@ -243,10 +243,20 @@ struct FaceTest {
             spin(4) { !face.model.sendingBPM }
             return face.model.line
         }
-        // a. not installed
+        func appLog() -> [String] {
+            ((try? String(contentsOfFile: logDir + "/beatkey.log", encoding: .utf8)) ?? "").split(separator: "\n").map(String.init)
+        }
+        func count(_ needle: String, in text: String) -> Int { text.components(separatedBy: needle).count - 1 }
+        // a. not installed: the face's line, ONE SEND line in plugin.log, ONE beatkey.log line (app-listener)
         let a = FakeApp(); a.installed = false
+        let appBefore = appLog().count, pluginBefore = logText(logDir)
         var l = runSend(a)
         check(l?.kind == .error && l?.text == "SEND BPM needs the Beat Key app." && l?.link == PluginSend.downloadURL, "not installed: \(l?.text ?? "nil")")
+        let aLines = Array(appLog().dropFirst(appBefore))
+        check(aLines.count == 1 && aLines[0].contains("[plugin host=\(a.hostName)] app-listener: SEND BPM") && aLines[0].contains("is not installed"),
+              "SEND BPM failure: one beatkey.log line \(aLines)")
+        let aPlugin = String(logText(logDir).dropFirst(pluginBefore.count))
+        check(count("is not installed", in: aPlugin) == 1, "SEND BPM failure: one plugin.log line, not \(count("is not installed", in: aPlugin)): \(aPlugin)")
         // b. answers ok, host tempo moves: the read-back line
         let b = FakeApp()
         var sentBPM = 0.0, sentHost = ""
@@ -256,6 +266,7 @@ struct FaceTest {
         check(abs(sentBPM - (s.bpm ?? -1)) < 1e-9 && sentHost == "com.ableton.live", "the BPM in use went out with the host's id")
         check(l?.kind == .ok && l?.text == "Session tempo \(PluginSend.bpmText(sentBPM))", "read-back line: \(l?.text ?? "nil")")
         check(logText(logDir).contains("SEND BPM \(PluginSend.bpmText(sentBPM)): the app:"), "BPM send logged ok")
+        check(appLog().count == appBefore + 1, "a SEND BPM that worked wrote to beatkey.log")
         // c. answers ok but the host tempo does not move
         bkp_set_host_tempo(p, 100)
         let c = FakeApp()
@@ -322,7 +333,7 @@ struct FaceTest {
         check(settings.placements.picks.first == cursor, "the pick is history now (listed, never pre-selected)")
         check(!face.model.downloadMenuOpen && PluginFace.state(face.model, settings: settings).downloadMenu == nil, "menu closed after the pick")
         // not installed: one line on the face, one beatkey.log line tagged plugin + the host, source app-listener
-        let before = errLog().count
+        let before = errLog().count, niPlugin = logText(logDir)
         let ni = FakeApp(); ni.installed = false; ni.hostName = "Pro Tools"; ni.hostID = "com.avid.ProTools"
         face.model.bpmEnv = ni.env
         face.model.url = link
@@ -331,6 +342,9 @@ struct FaceTest {
         var lines = Array(errLog().dropFirst(before))
         check(face.model.line?.text == "DOWNLOAD needs the Beat Key app.", "not installed line: \(face.model.line?.text ?? "nil")")
         check(lines.count == 1 && lines[0].contains("[plugin host=Pro Tools] app-listener: download hand-off failed"), "not installed: one log line \(lines)")
+        let niLines = String(logText(logDir).dropFirst(niPlugin.count))
+        check(count("DOWNLOAD needs the Beat Key app.", in: niLines) + count("is not installed", in: niLines) == 1,
+              "not installed: one plugin.log line for the one failure: \(niLines)")
         // the app never answers: the quiet timeout, one log line
         let before2 = errLog().count
         let mute = FakeApp(); mute.hostName = "Logic Pro"; mute.hostID = "com.apple.logic10"

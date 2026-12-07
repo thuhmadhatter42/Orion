@@ -75,13 +75,23 @@ final class FaceHostView: NSHostingView<FaceRoot> {
 
 /// The plug-in's log, from Swift: plugin.log through the core's one writer (bk_log), under the
 /// instance's area when there is one. Also the sink of the shared code (SharedLog), set once.
+///
+/// One failure = one line in each file. PluginErrorLog.write puts a failure in beatkey.log and also
+/// hands it to SharedLog; every plug-in call site of PluginErrorLog already writes that failure's
+/// plugin.log line itself, under the instance's area (the SEND / download / face lines), so the sink
+/// does not copy PluginErrorLog's lines into plugin.log a second time.
 enum FaceLog {
     private static var installed = false
+    /// PluginErrorLog's SharedLog tag (it passes its own name).
+    static let errorLogTag = "PluginErrorLog"
 
     static func install() {
         guard !installed else { return }
         installed = true
-        SharedLog.sink = { tag, line in FaceLog.line(0, "[\(tag)] \(line)") }
+        SharedLog.sink = { tag, line in
+            guard tag != FaceLog.errorLogTag else { return }
+            FaceLog.line(0, "[\(tag)] \(line)")
+        }
     }
 
     static func line(_ token: UInt64, _ text: String) {
