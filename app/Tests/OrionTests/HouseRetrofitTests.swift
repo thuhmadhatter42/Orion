@@ -190,6 +190,12 @@ final class HouseRetrofitTests: XCTestCase {
         for c in ["Caches", "HTTPStorages", "WebKit"] { XCTAssertTrue(has("user", "Library/\(c)/\(House.bundleID)"), c) }
         XCTAssertTrue(has("user", "Library/Saved Application State/\(House.bundleID).savedState"))
         XCTAssertFalse(m.contains { $0.value.contains("APP_NAME") || $0.value.contains("BUNDLE_ID") })
+        // the DAW scripts Beat Key installs (Send to DAW › Install), from the drivers' own default paths
+        let home = FileManager.default.homeDirectoryForCurrentUser.path + "/"
+        func rel(_ u: URL) -> String { String(u.path.dropFirst(home.count)) }
+        XCTAssertTrue(has("user", rel(AbletonDriver().scriptFolder)), "AbletonDriver.scriptFolder")
+        XCTAssertTrue(has("user", rel(BitwigDriver().installedScript.deletingLastPathComponent())), "BitwigDriver.installedScript's folder")
+        XCTAssertTrue(has("user", rel(ReaperDriver().installedScript)), "ReaperDriver.installedScript")
     }
 
     func testTheManifestParsesAndTheBundledScriptRuns() throws {
