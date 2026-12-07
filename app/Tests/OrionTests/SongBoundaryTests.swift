@@ -166,6 +166,22 @@ final class SongBoundaryTests: XCTestCase {
         XCTAssertNil(TitleTracker.current(tabs + [NowPlayingEntry(key: "brave:14", identity: "B", title: "B")]))
     }
 
+    /// A player that refuses Automation (or whose script fails) is logged once per Listen, not every poll and
+    /// never silently: title splitting stops for that player and the log says why.
+    func testScriptFailureIsLoggedOncePerPlayer() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
+        var said = Set<String>()
+        let refused: NSDictionary = [NSAppleScript.errorNumber: -1743, NSAppleScript.errorMessage: "Not authorized to send Apple events to Spotify."]
+        NowPlayingWatcher.noteFailure("com.spotify.client", refused, said: &said)
+        NowPlayingWatcher.noteFailure("com.spotify.client", refused, said: &said)
+        NowPlayingWatcher.noteFailure("com.brave.Browser", [NSAppleScript.errorNumber: -1728], said: &said)
+        XCTAssertEqual(lines.count, 2, lines.joined(separator: "\n"))
+        XCTAssertTrue(lines[0].contains("com.spotify.client") && lines[0].contains("-1743") && lines[0].contains("Automation"), lines[0])
+        XCTAssertTrue(lines[1].contains("com.brave.Browser") && lines[1].contains("-1728"), lines[1])
+    }
+
     func testWatcherOnlyRunsInTheApp() {
         XCTAssertFalse(NowPlayingWatcher.inApp)                  // swift test: never asks the players
     }

@@ -43,6 +43,12 @@ struct Doctor {
         return true
     }
 
+    /// One line per failing tool: its exit status and the tail of its output (the LCD names only the first).
+    static func logFailure(_ call: String, _ r: (status: Int32, output: String)) {
+        let tail = r.output.trimmingCharacters(in: .whitespacesAndNewlines).suffix(300)
+        AppLog.log("doctor: \(call) exited \(r.status): \(tail.isEmpty ? "no output" : String(tail))")
+    }
+
     /// Runs every step, calling `progress` with each stage name first. Blocking: call off main.
     func run(progress: (String) -> Void) -> DoctorReport {
         var fixed: [String] = []
@@ -64,14 +70,20 @@ struct Doctor {
         progress(Doctor.stages[1])
         for tool in ["ffmpeg", "ffprobe"] {
             let r = runner.run(runtime.binDir.appendingPathComponent(tool), ["-version"], environment: nil, timeout: 60)
-            if r.status != 0, problem == nil { problem = "\(tool.uppercased()) WON'T RUN · REINSTALL \(Brand.wordmark)" }
+            if r.status != 0 {
+                Doctor.logFailure("\(tool) -version", r)
+                if problem == nil { problem = "\(tool.uppercased()) WON'T RUN · REINSTALL \(Brand.wordmark)" }
+            }
         }
 
         // 3 the JavaScript runtime (V8 needs its JIT entitlements to start at all)
         progress(Doctor.stages[2])
         if runtime.hasJSRuntime {
             let js = runner.run(runtime.deno, ["--version"], environment: nil, timeout: Runtime.versionTimeout)
-            if js.status != 0, problem == nil { problem = "JS RUNTIME WON'T RUN · REINSTALL \(Brand.wordmark)" }
+            if js.status != 0 {
+                Doctor.logFailure("deno --version", js)
+                if problem == nil { problem = "JS RUNTIME WON'T RUN · REINSTALL \(Brand.wordmark)" }
+            }
         }
 
         // 4 the analyzer (the core's own rule: its weights load)
@@ -83,7 +95,10 @@ struct Doctor {
 
         // 5 downloads folder
         progress(Doctor.stages[4])
-        if !downloadsWritable(), problem == nil { problem = Doctor.permissionHint.uppercased() }
+        if !downloadsWritable() {
+            AppLog.log("doctor: the downloads folder is not writable (\(Doctor.permissionHint))")
+            if problem == nil { problem = Doctor.permissionHint.uppercased() }
+        }
 
         if let p = problem { return DoctorReport(outcome: .failed, title: "DOCTOR FOUND A PROBLEM", line: p) }
         if !fixed.isEmpty {

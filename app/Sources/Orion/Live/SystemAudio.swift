@@ -29,6 +29,8 @@ final class SystemAudioCapture: NSObject, AudioCapture, SCStreamOutput, SCStream
     /// audio read as 44.1 kHz puts every key ~1.5 semitones flat and every tempo 8 % slow.
     private var resampler: Resampler?
     private var resamplerRate: Double = 0
+    /// Queue only: a sample-buffer problem already logged for this stream (once each, never per buffer).
+    private var saidBuffer = Set<String>()
     /// SCK drops the stream when the display goes away (display sleep, lock, lid, monitor
     /// unplugged: error -3815 "Failed to find any displays or windows to capture"). That is not
     /// the user's problem, so Beat Key quietly reopens it: right away on screen wake, else after
@@ -172,9 +174,17 @@ final class SystemAudioCapture: NSObject, AudioCapture, SCStreamOutput, SCStream
               let rate = CMAudioFormatDescriptionGetStreamBasicDescription(fd)?.pointee.mSampleRate, rate > 0
         else { return }
         if rate != resamplerRate { resampler = Resampler(from: rate); resamplerRate = rate }
-        guard let r = resampler else { return }
-        let mono: [Float]? = try? sb.withAudioBufferList { list, _ in SystemAudioCapture.mono(list) }
-        if let m = mono, !m.isEmpty { emit(r.process(m)) }
+        guard let r = resampler else { return noteBuffer("no resampler for \(rate) Hz") }
+        let mono: [Float]
+        do { mono = try sb.withAudioBufferList { list, _ in SystemAudioCapture.mono(list) } }
+        catch { return noteBuffer("audio buffer list unreadable: \(error)") }
+        if !mono.isEmpty { emit(r.process(mono)) }
+    }
+
+    /// On `queue`: one log line per kind of sample-buffer failure (the LCD only sees no sound).
+    private func noteBuffer(_ why: String) {
+        guard saidBuffer.insert(why).inserted else { return }
+        AppLog.log("system audio: \(scopeLabel): \(why); these buffers are dropped (Listen hears nothing from them)")
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
