@@ -3,7 +3,8 @@ import XCTest
 
 /// A mid-listen input drop or format change is not an error (J, 2026-11-15: "no music playing, and
 /// yet the UI visually communicates a catastrophic error"): Listen stays on, the capture restarts
-/// on the device, Mac audio takes over when it can't, and only "nothing can capture" is red.
+/// on the device, and when the device is gone for good Listen fails with the error (never another source:
+/// J 2026-12-06, rigid bring-up).
 final class InputDropTests: XCTestCase {
     typealias FakePipe = LiveTests.FakePipe
     typealias FakeCapture = LiveTests.FakeCapture
@@ -56,17 +57,6 @@ final class InputDropTests: XCTestCase {
         XCTAssertTrue(InputRecovery.needsRestart(engineRunning: true, tapRate: 44100, tapChannels: 2, nowRate: 44100, nowChannels: 8))
         XCTAssertFalse(InputRecovery.needsRestart(engineRunning: true, tapRate: 44100, tapChannels: 2, nowRate: 44100, nowChannels: 2),
                        "our own restart must not set off another")
-    }
-
-    func testAfterLossFallsBackToMacAudioOrNothing() {
-        XCTAssertEqual(LiveSourcePlan.afterLoss(of: .input(uid: "interface", channel: 2), systemAvailable: true),
-                       .fallback(.system, missingUID: "interface", channel: 2))
-        XCTAssertEqual(LiveSourcePlan.afterLoss(of: .input(uid: nil, channel: 0), systemAvailable: true),
-                       .fallback(.system, missingUID: "default input", channel: 0))
-        let saved = LiveSource.input(uid: "interface", channel: 0)
-        XCTAssertEqual(LiveSourcePlan.afterLoss(of: saved, systemAvailable: false), .use(saved),
-                       "macOS 12: nothing to fall back to")
-        XCTAssertEqual(LiveSourcePlan.afterLoss(of: .system, systemAvailable: true), .use(.system))
     }
 
     // MARK: the controller
@@ -124,55 +114,33 @@ final class InputDropTests: XCTestCase {
         r.c.stop()
     }
 
-    func testGoneFallsBackToMacAudioKeepingTheSongAndTheSavedChoice() {
+    func testGoneFailsWithTheErrorAndNeverOpensAnotherSource() {
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        defer { AppLog.sink = nil }
         let saved = LiveSource.input(uid: "interface", channel: 0)
         let r = rig(saved: saved)
         r.c.start()
-        XCTAssertEqual(r.c.sourceName, "Interface")
-        let song = r.c.songChange.to
         let old = r.asked.caps[0]
         old.onDrop?(.gone(why: "NO AUDIO INPUT FOUND"))
         mainHop()
-        XCTAssertEqual(r.asked.sources, [saved, .system])
+        XCTAssertEqual(r.asked.sources, [saved], "no Mac audio capture: never another source")
         XCTAssertTrue(old.stopped)
-        XCTAssertEqual(r.c.state, .listening, "not FAILED")
-        XCTAssertEqual(r.c.sourceName, "System Audio", "the SOURCE box says what is heard, not Missing Input")
-        XCTAssertEqual(r.c.notice, LiveSourcePlan.fallbackNotice)
+        XCTAssertEqual(r.c.state, .failed(InputCapture.lostText))
+        XCTAssertTrue(r.pipe.closed)
         XCTAssertEqual(r.settings.source, saved, "the saved device choice is never overwritten")
-        XCTAssertEqual(r.c.songChange.to, song, "same song: the analyzer and the session were not restarted")
-        XCTAssertFalse(r.pipe.closed)
-        r.asked.caps[1].onSamples?([0.1, 0.2])
-        XCTAssertEqual(r.pipe.written, 2, "the new capture feeds the same analyzer")
-        r.c.stop()
-        XCTAssertTrue(r.asked.caps[1].stopped)
+        let gone = lines.filter { $0.contains("is gone") }
+        XCTAssertEqual(gone.count, 1, lines.joined(separator: "\n"))
+        XCTAssertTrue(gone[0].contains("Interface") && gone[0].contains("uid interface") && gone[0].contains("NO AUDIO INPUT FOUND"), gone[0])
     }
 
-    func testGoneWithoutMacAudioIsTheOnlyRedCase() {
+    func testGoneWithoutMacAudioFailsTheSameWay() {
         let r = rig(saved: .input(uid: "interface", channel: 0), systemAvailable: false)
         r.c.start()
         r.asked.caps[0].onDrop?(.gone(why: "NO AUDIO INPUT FOUND"))
         mainHop()
         XCTAssertEqual(r.c.state, .failed(InputCapture.lostText))
         XCTAssertTrue(r.pipe.closed)
-    }
-
-    func testGoneWhenMacAudioCannotOpenFails() {
-        let r = rig(saved: .input(uid: "interface", channel: 0), systemCapture: false)
-        r.c.start()
-        r.asked.caps[0].onDrop?(.gone(why: "x"))
-        mainHop()
-        XCTAssertEqual(r.c.state, .failed(InputCapture.lostText))
-    }
-
-    func testFallbackThatIsDeniedFailsThroughTheNormalErrorPath() {
-        let r = rig(saved: .input(uid: "interface", channel: 0))
-        r.c.start()
-        r.asked.caps[0].onDrop?(.gone(why: "x"))
-        mainHop()
-        let denied = "ALLOW BEAT KEY IN SYSTEM SETTINGS › PRIVACY & SECURITY › SCREEN RECORDING"
-        r.asked.caps[1].onError?(denied)
-        mainHop()
-        XCTAssertEqual(r.c.state, .failed(denied))
     }
 
     func testADropFromAnOldListenIsIgnored() {
@@ -185,7 +153,7 @@ final class InputDropTests: XCTestCase {
         mainHop()
         XCTAssertEqual(r.c.state, .listening)
         XCTAssertNil(r.c.notice)
-        XCTAssertEqual(r.asked.sources.count, 2, "no fallback capture for a stale drop")
+        XCTAssertEqual(r.asked.sources.count, 2, "no capture for a stale drop")
         r.c.stop()
     }
 

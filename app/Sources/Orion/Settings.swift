@@ -23,6 +23,10 @@ struct SettingsView: View {
                     if LiveSource.systemAvailable { Text("System Audio").tag("system") }
                     Text("Default Input").tag("default")
                     ForEach(devices) { d in Text(d.name).tag("uid:\(d.uid)") }
+                    // the saved device is not connected: shown as missing (Listen refuses it), never as another source
+                    if case .input(let uid?, _) = live.source, savedDeviceMissing {
+                        Text(LiveSettings.name(of: live.source, devices: devices)).tag("uid:\(uid)")
+                    }
                     // chosen with Add App in the Listen menu; shown here so the picker isn't blank
                     if case .app(let id) = live.source {
                         Text(LiveSettings.name(of: live.source, devices: [])).tag("app:\(id)")
@@ -87,9 +91,9 @@ struct SettingsView: View {
         .helpTipLayer()
     }
 
-    /// The saved device isn't in the list (unplugged, renamed, lookup failed): Listen opens Mac
-    /// audio instead (LiveSourcePlan.afterLoss), so the popup shows that, never blank. The saved
-    /// choice stays until J picks something.
+    /// The saved device isn't in the list (unplugged, renamed, lookup failed): Listen refuses it
+    /// (LiveSourcePlan), and the popup shows it as "Missing Input", never blank and never as another
+    /// source. The saved choice stays until J picks something.
     private var savedDeviceMissing: Bool {
         if case .input(let uid?, _) = live.source { return !devices.contains { $0.uid == uid } }
         return false
@@ -97,7 +101,7 @@ struct SettingsView: View {
 
     private func logFallback() {
         if savedDeviceMissing {
-            AppLog.log("settings: saved listen device not found (\(devices.count) inputs listed); popup shows \(LiveSource.systemAvailable ? "System Audio" : "Default Input")")
+            AppLog.log("settings: saved listen device not found (\(devices.count) inputs listed); popup shows Missing Input")
         }
     }
 
@@ -107,9 +111,7 @@ struct SettingsView: View {
             switch live.source {
             case .system: return "system"
             case .input(nil, _): return "default"
-            case .input(let uid?, _):
-                if savedDeviceMissing { return LiveSource.systemAvailable ? "system" : "default" }
-                return "uid:\(uid)"
+            case .input(let uid?, _): return "uid:\(uid)"
             case .app(let id): return "app:\(id)"
             }
         }, set: { tag in

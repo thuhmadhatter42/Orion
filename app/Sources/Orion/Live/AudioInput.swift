@@ -134,7 +134,7 @@ final class Resampler {
 /// What to do after an input's engine stopped or changed format while Listen was on (the device
 /// dropped out, or its format changed). Pure; InputCapture follows it. Event-driven and bounded:
 /// one restart right away, one more after `retryDelay`, then the capture reports the input gone
-/// (LiveController falls back to Mac audio). Never an open-ended loop, never a timer that polls.
+/// (LiveController fails Listen with lostText). Never an open-ended loop, never a timer that polls.
 enum InputRecovery: Equatable {
     case restarted
     case retry(after: TimeInterval)
@@ -158,8 +158,8 @@ enum InputRecovery: Equatable {
     }
 }
 
-/// A mid-listen drop of the capture's source, reported to the controller. Not an error: the
-/// controller shows a calm notice, or falls back to Mac audio (LiveSourcePlan).
+/// A mid-listen drop of the capture's source, reported to the controller: a calm notice while it
+/// restarts (`waiting`), Listen's error once it will not come back (`gone`; never another source).
 enum CaptureDrop: Equatable {
     /// The restart didn't take at once; one more try is coming. The LCD says it is waiting for music.
     case waiting
@@ -227,7 +227,7 @@ final class InputCapture: AudioCapture {
         if let why = openEngine() { onError(why); return }
         running = true
         // Unplugged, or its format changed: AVAudioEngine stops by itself. Not an error: restart
-        // on the same device; if it won't come back, the controller falls back to Mac audio.
+        // on the same device; if it won't come back, the controller fails Listen with lostText.
         configObserver = NotificationCenter.default.addObserver(
             forName: .AVAudioEngineConfigurationChange, object: engine, queue: .main) { [weak self] _ in
             self?.configChanged()
@@ -241,7 +241,7 @@ final class InputCapture: AudioCapture {
         if let uid = deviceUID {
             guard var id = InputDevice.deviceID(uid: uid), let unit = input.audioUnit else {
                 AppLog.log("input capture: device uid \(uid) not connected (or no audio unit)")
-                return "THAT INPUT IS NOT CONNECTED · PICK ANOTHER IN SETTINGS"
+                return InputCapture.notConnectedText
             }
             let st = AudioUnitSetProperty(unit, kAudioOutputUnitProperty_CurrentDevice, kAudioUnitScope_Global, 0,
                                           &id, UInt32(MemoryLayout<AudioDeviceID>.size))
@@ -310,7 +310,9 @@ final class InputCapture: AudioCapture {
         }
     }
 
-    /// The error when nothing at all can capture after a drop (no Mac audio to fall back to).
+    /// The saved device is not connected (also LiveSourcePlan's refusal at the start).
+    static let notConnectedText = "THAT INPUT IS NOT CONNECTED · PICK ANOTHER IN SETTINGS"
+    /// The error when the input dropped out mid-listen and did not come back.
     static let lostText = "THE INPUT WENT AWAY · CHECK IT AND START LISTENING AGAIN"
 
     func stop() {

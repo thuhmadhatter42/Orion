@@ -132,18 +132,11 @@ final class AudioAppsTests: XCTestCase {
 
     // MARK: the app quits
 
-    func testPlanAppNotOpenFallsBackToMacAudio() {
+    func testPlanAppNotOpenIsRefused() {
         let saved = LiveSource.app(bundleID: "com.spotify.client")
-        XCTAssertEqual(LiveSourcePlan.plan(saved: saved, connectedUIDs: [], systemAvailable: true, runningAppIDs: []),
-                       .fallback(.system, missingUID: "com.spotify.client", channel: 0))
-        XCTAssertEqual(LiveSourcePlan.plan(saved: saved, connectedUIDs: [], systemAvailable: true,
-                                           runningAppIDs: ["com.spotify.client"]), .use(saved))
-    }
-
-    func testAfterLossOfAnAppFallsBackToMacAudio() {
-        let lost = LiveSource.app(bundleID: "com.spotify.client")
-        XCTAssertEqual(LiveSourcePlan.afterLoss(of: lost, systemAvailable: true),
-                       .fallback(.system, missingUID: "com.spotify.client", channel: 0))
+        XCTAssertEqual(LiveSourcePlan.plan(saved: saved, connectedUIDs: [], runningAppIDs: []),
+                       .missing(LiveSourcePlan.appMissingText))
+        XCTAssertEqual(LiveSourcePlan.plan(saved: saved, connectedUIDs: [], runningAppIDs: ["com.spotify.client"]), .use(saved))
     }
 
     private func controller(saved: LiveSource, open: Set<String>, asked: @escaping (LiveSource) -> Void,
@@ -156,7 +149,7 @@ final class AudioAppsTests: XCTestCase {
                                devices: { [] }, runningAppIDs: { open }), s)
     }
 
-    func testControllerChosenAppNotOpenOpensMacAudioWithNoticeAndKeepsTheChoice() {
+    func testControllerChosenAppNotOpenStaysDarkAndKeepsTheChoice() {
         var lines: [String] = []
         AppLog.sink = { lines.append($0) }
         defer { AppLog.sink = nil }
@@ -164,10 +157,12 @@ final class AudioAppsTests: XCTestCase {
         var asked: [LiveSource] = []
         let (c, s) = controller(saved: saved, open: ["com.apple.Safari"]) { asked.append($0) }
         c.start()
-        XCTAssertEqual(asked, [.system])
-        XCTAssertEqual(c.notice, LiveSourcePlan.appFallbackNotice)
+        XCTAssertEqual(asked, [], "never Mac audio instead")
+        XCTAssertEqual(c.state, .failed(LiveSourcePlan.appMissingText))
+        XCTAssertNil(c.notice)
         XCTAssertEqual(s.source, saved)
-        XCTAssertTrue(lines.contains { $0.contains("saved app com.spotify.client is not open") && $0.contains("falling back") }, "\(lines)")
+        XCTAssertEqual(lines.filter { $0.contains("saved app com.spotify.client is not open") }.count, 1, "\(lines)")
+        XCTAssertFalse(lines.contains { $0.contains("falling back") }, "\(lines)")
     }
 
     func testControllerChosenAppOpenCapturesOnlyThatApp() {
@@ -180,7 +175,7 @@ final class AudioAppsTests: XCTestCase {
         XCTAssertEqual(c.state, .listening)
     }
 
-    func testAppQuitsMidListenFallsBackToMacAudioSameSong() {
+    func testAppQuitsMidListenFailsAndNeverOpensMacAudio() {
         let saved = LiveSource.app(bundleID: "com.spotify.client")
         var asked: [LiveSource] = []
         let cap = LiveTests.FakeCapture()
@@ -190,8 +185,8 @@ final class AudioAppsTests: XCTestCase {
         let exp = expectation(description: "main queue")
         DispatchQueue.main.async { exp.fulfill() }
         wait(for: [exp], timeout: 2)
-        XCTAssertEqual(asked, [saved, .system])
-        XCTAssertEqual(c.notice, LiveSourcePlan.appFallbackNotice)
+        XCTAssertEqual(asked, [saved])
+        XCTAssertEqual(c.state, .failed(LiveSourcePlan.appLostText))
         XCTAssertEqual(s.source, saved, "the chosen app stays saved; used again when it is back")
     }
 }

@@ -227,58 +227,35 @@ enum LiveSource: Equatable {
     }
 }
 
-/// What Listen really opens for the saved source. A saved input device that isn't connected
-/// (unplugged, renamed) falls back to Mac audio (System Audio) instead of failing; the saved
-/// choice is left alone, so the device is used again once it is back (J, 2026-11-05 17:06).
+/// What Listen opens for the saved source: the source itself, or a refusal when it is not there (an
+/// input device unplugged or renamed, a chosen app not open). Rigid bring-up (J 2026-12-06): a missing
+/// source is never swapped for another one (the 2026-11-05 fallback to Mac audio is gone); Listen stays
+/// dark with the error, and the saved choice is left alone so it works again once the source is back.
 enum LiveSourcePlan: Equatable {
     case use(LiveSource)
-    /// The saved device (`missingUID`, channel) is gone: `source` (System Audio) instead.
-    case fallback(LiveSource, missingUID: String, channel: Int)
+    /// The saved source is not there: Listen does not start; `text` is the LCD's error.
+    case missing(String)
 
-    var source: LiveSource {
-        switch self {
-        case .use(let s), .fallback(let s, _, _): return s
-        }
-    }
-
-    static let fallbackNotice = "SAVED INPUT MISSING · USING MAC AUDIO"
-    /// The same fallback when the chosen app (Add App) is not open.
-    static let appFallbackNotice = "SAVED APP NOT OPEN · USING MAC AUDIO"
-
-    static func notice(for saved: LiveSource) -> String {
-        if case .app = saved { return appFallbackNotice }
-        return fallbackNotice
-    }
-
-    /// Pure: the input (or chosen app) being heard dropped out mid-listen and would not restart.
-    /// Mac audio takes over (the same fallback as at the start; the saved choice stays);
-    /// `.use(lost)` = nothing else can capture (no System Audio on macOS 12, or it was already Mac
-    /// audio), so Listen fails.
-    static func afterLoss(of lost: LiveSource, systemAvailable: Bool) -> LiveSourcePlan {
-        guard systemAvailable else { return .use(lost) }
-        switch lost {
-        case .input(let uid, let ch): return .fallback(.system, missingUID: uid ?? "default input", channel: ch)
-        case .app(let id): return .fallback(.system, missingUID: id, channel: 0)
-        case .system: return .use(lost)
-        }
-    }
-    /// How long the notice stands in for the lamp's caption.
-    static let noticeSeconds: TimeInterval = 8
+    /// The same sentence InputCapture gives for the same condition (the device vanished between plan and open).
+    static let inputMissingText = InputCapture.notConnectedText
+    static let appMissingText = "THAT APP IS NOT OPEN · OPEN IT AND START LISTENING AGAIN"
+    /// The chosen app quit mid-listen (SystemAudioCapture's drop); an input's is InputCapture.lostText.
+    static let appLostText = "THAT APP QUIT · OPEN IT AND START LISTENING AGAIN"
 
     /// Pure: `connectedUIDs` = the input devices Core Audio lists right now, `runningAppIDs` = the
-    /// bundle ids of the open apps. Without System Audio (macOS 12) there is nothing to fall back
-    /// to, and the input's own "not connected" error stands.
-    static func plan(saved: LiveSource, connectedUIDs: Set<String>, systemAvailable: Bool,
-                     runningAppIDs: Set<String> = []) -> LiveSourcePlan {
-        guard systemAvailable else { return .use(saved) }
+    /// bundle ids of the open apps.
+    static func plan(saved: LiveSource, connectedUIDs: Set<String>, runningAppIDs: Set<String> = []) -> LiveSourcePlan {
         switch saved {
-        case .input(let uid?, let ch) where !connectedUIDs.contains(uid):
-            return .fallback(.system, missingUID: uid, channel: ch)
-        case .app(let id) where !runningAppIDs.contains(id):
-            return .fallback(.system, missingUID: id, channel: 0)
-        default:
-            return .use(saved)
+        case .input(let uid?, _) where !connectedUIDs.contains(uid): return .missing(inputMissingText)
+        case .app(let id) where !runningAppIDs.contains(id): return .missing(appMissingText)
+        default: return .use(saved)
         }
+    }
+
+    /// The LCD's error when `lost` drops out mid-listen for good.
+    static func lostText(for lost: LiveSource) -> String {
+        if case .app = lost { return appLostText }
+        return InputCapture.lostText
     }
 }
 
@@ -399,8 +376,8 @@ final class LiveController: ObservableObject {
     @Published private(set) var sourceName = ""
     /// What this Listen hears ("all apps except Beat Key", "input Scarlett 4i4 · Ch 3"), for the log.
     private var hearingLabel = ""
-    /// A short non-error line that stands in for the lamp's caption for a few seconds (the saved
-    /// input is missing, Mac audio is used instead). nil = none.
+    /// A short non-error line that stands in for the lamp's caption (WAITING FOR MUSIC..., NO SOUND).
+    /// nil = none.
     @Published private(set) var notice: String?
     /// The input's level while listening, 0...1 (peak, dB-scaled, falling back slowly), for the
     /// meters. 0 when Listen is off. Its own object, not a @Published here: it ticks 20 times a
@@ -418,8 +395,7 @@ final class LiveController: ObservableObject {
     private let now: () -> Date
     private let devices: () -> [InputDevice]
     private let runningAppIDs: () -> Set<String>
-    private var noticeWork: DispatchWorkItem?
-    /// What this Listen really opened (the plan's source, or Mac audio after a drop).
+    /// What this Listen opened (the saved source).
     private var activeSource = LiveSource.system
     private var pipe: LivePipe?
     private var capture: AudioCapture?
@@ -493,26 +469,29 @@ final class LiveController: ObservableObject {
         generation += 1
         let gen = generation
         let devs = devices()
-        let plan = LiveSourcePlan.plan(saved: settings.source, connectedUIDs: Set(devs.map(\.uid)),
-                                       systemAvailable: settings.systemAvailable,
-                                       runningAppIDs: runningAppIDs())
-        activeSource = plan.source
-        sourceName = LiveSettings.name(of: plan.source, devices: devs)
-        AppLog.log("listen: start · source \(sourceName) (\(plan.source.stored)) · gap \(settings.gap) s")
-        hearingLabel = LiveController.hearing(plan.source, name: sourceName)
-        AppLog.log("listen: hearing \(hearingLabel)")
-        if case .fallback(_, let uid, let ch) = plan {
-            if case .app(let id) = settings.source {
-                AppLog.log("listen: saved app \(id) is not open, falling back to Mac audio (System Audio); saved choice kept")
-            } else {
-                AppLog.log("listen: saved input missing (uid \(uid), ch \(ch); connected: "
+        let saved = settings.source
+        activeSource = saved
+        sourceName = LiveSettings.name(of: saved, devices: devs)
+        if case .missing(let text) = LiveSourcePlan.plan(saved: saved, connectedUIDs: Set(devs.map(\.uid)),
+                                                          runningAppIDs: runningAppIDs()) {
+            // one line naming what is missing; then the normal error path (it logs the stop)
+            switch saved {
+            case .app(let id):
+                AppLog.log("listen: not started: saved app \(id) is not open; no other source is used; saved choice kept")
+            case .input(let uid, let ch):
+                AppLog.log("listen: not started: saved input (uid \(uid ?? "default"), ch \(ch)) is not connected (connected: "
                            + (devs.isEmpty ? "none" : devs.map { "\($0.name) [\($0.uid)]" }.joined(separator: ", "))
-                           + "), falling back to Mac audio (System Audio); saved choice kept")
+                           + "); no other source is used; saved choice kept")
+            case .system:
+                break   // never missing (plan)
             }
-            showNotice(LiveSourcePlan.notice(for: settings.source), gen: gen)
+            fail(text, gen: gen); return
         }
-        guard let cap = makeCapture(plan.source) else {
-            AppLog.log("listen: no capture for \(plan.source.stored)")
+        AppLog.log("listen: start · source \(sourceName) (\(saved.stored)) · gap \(settings.gap) s")
+        hearingLabel = LiveController.hearing(saved, name: sourceName)
+        AppLog.log("listen: hearing \(hearingLabel)")
+        guard let cap = makeCapture(saved) else {
+            AppLog.log("listen: no capture for \(saved.stored)")
             fail("SYSTEM AUDIO NEEDS MACOS 13 OR NEWER", gen: gen); return
         }
         let onLine: (String) -> Void = { [weak self] line in
@@ -543,8 +522,7 @@ final class LiveController: ObservableObject {
         levelTimer = lt
     }
 
-    /// Starts `cap` feeding the analyzer. Also used when Mac audio takes over from a dropped input
-    /// (the analyzer, the song and the timers carry on).
+    /// Starts `cap` feeding the analyzer.
     private func run(_ cap: AudioCapture, into p: LivePipe, gen: Int) {
         cap.onDrop = { [weak self] drop in
             DispatchQueue.main.async { self?.inputDropped(drop, gen: gen) }
@@ -565,36 +543,25 @@ final class LiveController: ObservableObject {
     /// Peak (0...1) that counts as music again after the input dropped (about -60 dBFS).
     static let musicPeak: Float = 0.001
 
-    /// The input dropped out mid-listen (device unplugged, format changed): not an error. Listening
-    /// stays on with a calm notice, the capture restarts itself on the device (InputCapture), and
-    /// when it can't, Mac audio takes over (LiveSourcePlan, as at the start); Listen fails only
-    /// when nothing at all can capture. The analyzer and the song are untouched.
+    /// The input dropped out mid-listen (device unplugged, format changed). `.waiting`: not an error;
+    /// Listening stays on with a calm notice while the capture restarts itself on the device
+    /// (InputCapture). `.gone`: the source will not come back, so Listen fails with the error; it never
+    /// switches to another source (LiveSourcePlan, the same rule as at the start).
     func inputDropped(_ drop: CaptureDrop, gen: Int) {
         guard gen == generation, state.isActive else { return }
         switch drop {
         case .waiting:
             AppLog.log("listen: input \(sourceName) dropped out; still listening, LCD says \"\(LiveController.waitingNotice)\"")
-            showNotice(LiveController.waitingNotice, gen: gen, seconds: nil)
+            notice = LiveController.waitingNotice
         case .gone(let why):
-            switch LiveSourcePlan.afterLoss(of: activeSource, systemAvailable: settings.systemAvailable) {
-            case .use:
-                AppLog.log("listen: input \(sourceName) is gone (\(why)) and Mac audio is not available; failing")
-                fail(InputCapture.lostText, gen: gen)
-            case .fallback(let src, let uid, let ch):
-                guard let cap = makeCapture(src), let p = pipe else {
-                    AppLog.log("listen: input \(sourceName) is gone (\(why)); no Mac audio capture to fall back to; failing")
-                    fail(InputCapture.lostText, gen: gen); return
-                }
-                AppLog.log("listen: input \(sourceName) is gone (uid \(uid), ch \(ch); \(why)); falling back to Mac audio (System Audio); saved choice kept; same song")
-                let lostSource = activeSource
-                capture?.stop()
-                capture = cap
-                activeSource = src
-                sourceName = LiveSettings.name(of: src, devices: devices())
-                hearingLabel = LiveController.hearing(src, name: sourceName)
-                showNotice(LiveSourcePlan.notice(for: lostSource), gen: gen)
-                run(cap, into: p, gen: gen)
+            let id: String
+            switch activeSource {
+            case .input(let uid, let ch): id = "uid \(uid ?? "default"), ch \(ch)"
+            case .app(let bid): id = "app \(bid)"
+            case .system: id = "system"
             }
+            AppLog.log("listen: \(hearingLabel) is gone (\(id); \(why)); no other source is used; failing")
+            fail(LiveSourcePlan.lostText(for: activeSource), gen: gen)
         }
     }
 
@@ -612,7 +579,7 @@ final class LiveController: ObservableObject {
         // "Waiting for music" ends with the first real sound after the drop.
         if pk > LiveController.musicPeak, notice == LiveController.waitingNotice, state.isActive {
             AppLog.log("listen: sound is back after the input dropped; \"\(LiveController.waitingNotice)\" cleared")
-            noticeWork?.cancel(); noticeWork = nil; notice = nil
+            notice = nil
         }
         if let s = second, state.isActive { AppLog.log("listen: " + s.text) }
     }
@@ -623,12 +590,12 @@ final class LiveController: ObservableObject {
     /// rule trips (the same moment it resets the reading), cleared when it hears sound again.
     private func noSound(db: Double) {
         AppLog.log("listen: analyzer says silence (it measured \(String(format: "%.1f", db)) dB rms) from \(hearingLabel); LCD says \"\(LiveController.noSoundNotice)\"")
-        showNotice(LiveController.noSoundNotice, gen: generation, seconds: nil)
+        notice = LiveController.noSoundNotice
     }
 
     private func soundBack(db: Double, after: Double) {
         AppLog.log("listen: analyzer says sound back (it measured \(String(format: "%.1f", db)) dB rms) after \(String(format: "%.1f", after)) s silent; NO SOUND cleared")
-        if notice == LiveController.noSoundNotice { noticeWork?.cancel(); noticeWork = nil; notice = nil }
+        if notice == LiveController.noSoundNotice { notice = nil }
     }
 
     /// What a source hears, for the log: System Audio is every app but Beat Key itself.
@@ -679,23 +646,7 @@ final class LiveController: ObservableObject {
     func toggleHold() -> Bool { setHold(!session.isHeld) }
     var canHold: Bool { session.canHold }
 
-    /// The notice for `seconds`, then the lamp's own caption again; nil = until cleared.
-    private func showNotice(_ text: String, gen: Int, seconds: TimeInterval? = LiveSourcePlan.noticeSeconds) {
-        noticeWork?.cancel()
-        noticeWork = nil
-        notice = text
-        guard let secs = seconds else { return }
-        let work = DispatchWorkItem { [weak self] in
-            guard let self = self, gen == self.generation else { return }
-            self.notice = nil
-        }
-        noticeWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + secs, execute: work)
-    }
-
     private func teardown() {
-        noticeWork?.cancel()
-        noticeWork = nil
         if notice != nil { notice = nil }
         songs.end()
         fillTimer?.invalidate()

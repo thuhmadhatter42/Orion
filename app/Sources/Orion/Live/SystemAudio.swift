@@ -14,8 +14,8 @@ import ScreenCaptureKit
 final class SystemAudioCapture: NSObject, AudioCapture, SCStreamOutput, SCStreamDelegate {
     /// nil = every app; else only this app's sound (its bundle id).
     let appBundleID: String?
-    /// The chosen app is not open (any more): told once; the controller falls back to Mac audio
-    /// (LiveSourcePlan.afterLoss), the same rule as an unplugged input.
+    /// The chosen app is not open (any more): told once; the controller fails Listen with
+    /// LiveSourcePlan.appLostText, the same rule as an unplugged input (never another source).
     var onDrop: ((CaptureDrop) -> Void)?
     private var dropped = false
     private var terminateObserver: NSObjectProtocol?
