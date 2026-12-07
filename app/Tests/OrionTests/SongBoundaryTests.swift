@@ -124,6 +124,26 @@ final class SongBoundaryTests: XCTestCase {
         XCTAssertEqual(recents.readings.first?.keys.first?.name, "Am")
     }
 
+    /// The core reports song changes by snapshot, so a flush's title echo can be folded into a gap reset
+    /// or an audio boundary and never arrive. Any song change ends the wait: readings count again.
+    func testAnyNewSongEndsTheWaitForTheFlush() {
+        for change in [LiveEvent.reset, .boundary(LiveBoundary(reason: .audio))] {
+            let w = FakeWatcher(), sig = FakeSignal()
+            let tracker = SongTracker(makeWatcher: { w }, now: { self.t0 })
+            tracker.begin(signal: sig)
+            tracker.observe(.ready)
+            w.change?("Artist - Second Beat")
+            XCTAssertTrue(tracker.awaitingFlush)
+            tracker.observe(change)
+            XCTAssertFalse(tracker.awaitingFlush, "\(change)")
+            XCTAssertFalse(tracker.observe(.reading(reading("Am", 90))))
+            XCTAssertNotNil(tracker.song?.best, "\(change)")
+            XCTAssertTrue(tracker.newSong())                      // New Song's wait ends the same way
+            tracker.observe(change)
+            XCTAssertFalse(tracker.observe(.reading(reading("Am", 90))), "\(change)")
+        }
+    }
+
     func testTitleRightAfterAnAudioBoundaryNamesThatSong() {
         var clock = t0
         let w = FakeWatcher()

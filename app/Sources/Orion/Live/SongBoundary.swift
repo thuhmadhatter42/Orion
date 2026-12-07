@@ -181,6 +181,7 @@ final class SongTracker: ObservableObject {
             guard !awaitingFlush else { return buttonFlush }
             if let s = song { song?.feed(r, secs: now().timeIntervalSince(s.started)) }
         case .reset:                                   // a silent gap: a new song, title unknown
+            awaitingFlush = false; buttonFlush = false   // the analyzer started over: no echo to wait for
             close()
             song = SongLog(started: now())
             title = nil
@@ -191,6 +192,9 @@ final class SongTracker: ObservableObject {
                 lastBoundary = LiveBoundary(reason: .title, title: title)
                 return false
             }
+            // Song changes come by snapshot: a flush's echo can be folded into this one. Any new song
+            // ends the wait, or readings would be dropped for the rest of the Listen.
+            awaitingFlush = false; buttonFlush = false
             close()
             song = SongLog(started: now())
             if b.reason == .audio { lastAudioBoundary = now() }
