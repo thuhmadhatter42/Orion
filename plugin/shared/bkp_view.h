@@ -50,7 +50,7 @@ typedef struct bkp_view_state {
     int         tempo_mult;      /* -1 halve, 0 as read, +1 double */
     double      host_tempo;      /* the session's tempo; 0 = the host did not say */
     int         bypass;
-    char        format[16];      /* "AU", "VST3", "AU-MIDI", "VST3-MIDI" */
+    char        format[16];      /* "AU", "VST3", "AAX", "AU-MIDI", "VST3-MIDI", "AAX-MIDI" */
     char        status[256];     /* "" when analyzing, else why not (the face shows it) */
     bk_snapshot snap;            /* top 3 with %, tuning, readings, song / reading_song, silent, ... */
     int         clip_state;      /* bkp_clip_state: 0 live, 1 reads whole clips (AudioSuite), 2 analyzing one now */

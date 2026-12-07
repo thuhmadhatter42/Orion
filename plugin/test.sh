@@ -1,6 +1,6 @@
 #!/bin/sh
 # plugin/test.sh: the plug-in's gate without a host (plan steps 7 and 8).
-#   sh plugin/test.sh [passthru|tripwire|live|state|marker ...]     (default: everything)
+#   sh plugin/test.sh [passthru|tripwire|live|state|marker|clip|midi ...]     (default: everything)
 #
 #  1. core/build.sh (the core's universal library) and the instance layer, universal.
 #  2. bkp_test (plugin/test/bkp_test.cpp) linked against the core's tripwire dylib, run on BOTH
