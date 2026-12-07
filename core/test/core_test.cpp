@@ -22,10 +22,14 @@
 #include <sstream>
 #include <string>
 #include <sys/stat.h>
+#include <mach/machine.h>
+#include <spawn.h>
 #include <sys/wait.h>
 #include <thread>
 #include <unistd.h>
 #include <vector>
+
+extern char **environ;
 
 #include "../include/beatkey.h"
 #include "../src/live.h"
@@ -616,32 +620,50 @@ void test_live() {
 // ------------------------------------------------------------------ exit
 // exit() runs every static destructor while the worker thread is still running.  Nothing the
 // worker or the log touches may be torn down by it: a joinable std::thread destroyed by exit()
-// aborts, and a worker locking a destroyed mutex aborts.  Each round forks a child that opens
-// analyzers, keeps the worker busy, and exit(0)s mid-work; the child must end with status 0.
+// aborts, and a worker locking a destroyed mutex aborts.  Each round starts a fresh copy of this
+// program (posix_spawn, never fork: a forked child of a process that has used os_log or threads
+// may not use them) that opens analyzers, keeps the worker busy, and exit(0)s mid-work; it must
+// end with status 0.
+std::string g_self;
+
+// The child: `core_test <weights> <scratch> __exit_child <round>`.
+int exit_child(int round) {
+    char err[256];
+    if (bk_load_weights(g_weights.c_str(), err, sizeof err) != BK_OK) return 3;
+    const std::vector<float> x = clip(48000, 12.0, 120);
+    bk_analyzer_config cfg = {48000, "test.host", "EXIT"};
+    bk_analyzer *a = bk_analyzer_create(&cfg, err, sizeof err);
+    bk_analyzer *b = bk_analyzer_create(&cfg, err, sizeof err);
+    if (!a || !b) return 4;
+    bk_analyzer_push(a, x.data(), x.size());
+    bk_analyzer_push(b, x.data(), x.size());
+    sleep_ms(round * 15);                      // exit at different points of the worker's work
+    exit(0);                                   // no destroy: the quit path never ran it
+}
+
 void test_exit() {
     printf("== exit with the worker running\n");
-    const std::vector<float> x = clip(48000, 12.0, 120);
     int clean = 0;
     const int rounds = 8;
     for (int round = 0; round < rounds; round++) {
-        fflush(stdout);
-        fflush(stderr);
-        const pid_t pid = fork();
-        if (pid == 0) {
-            char err[256];
-            if (bk_load_weights(g_weights.c_str(), err, sizeof err) != BK_OK) _exit(3);
-            bk_analyzer_config cfg = {48000, "test.host", "EXIT"};
-            bk_analyzer *a = bk_analyzer_create(&cfg, err, sizeof err);
-            bk_analyzer *b = bk_analyzer_create(&cfg, err, sizeof err);
-            if (!a || !b) _exit(4);
-            bk_analyzer_push(a, x.data(), x.size());
-            bk_analyzer_push(b, x.data(), x.size());
-            sleep_ms(round * 15);                  // exit at different points of the worker's work
-            exit(0);                               // no destroy: the quit path never ran it
-        }
+        const std::string r = std::to_string(round);
+        const char *args[] = {g_self.c_str(), g_weights.c_str(), g_scratch.c_str(), "__exit_child", r.c_str(), nullptr};
+        pid_t pid = 0;
+        // the child runs the slice this run tests (a plain spawn of the universal binary picks the native one)
+        posix_spawnattr_t attr;
+        posix_spawnattr_init(&attr);
+#if defined(__x86_64__)
+        cpu_type_t cpu = CPU_TYPE_X86_64;
+#else
+        cpu_type_t cpu = CPU_TYPE_ARM64;
+#endif
+        size_t set = 0;
+        posix_spawnattr_setbinpref_np(&attr, 1, &cpu, &set);
+        const int rc = posix_spawn(&pid, g_self.c_str(), nullptr, &attr, const_cast<char *const *>(args), environ);
+        posix_spawnattr_destroy(&attr);
         int status = 0;
-        CHECK(pid > 0 && waitpid(pid, &status, 0) == pid, "fork/wait failed in round %d", round);
-        const bool ok = WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        CHECK(rc == 0 && waitpid(pid, &status, 0) == pid, "spawn/wait failed in round %d (%d)", round, rc);
+        const bool ok = rc == 0 && WIFEXITED(status) && WEXITSTATUS(status) == 0;
         CHECK(ok, "round %d: the child ended with %s %d", round, WIFSIGNALED(status) ? "signal" : "status",
               WIFSIGNALED(status) ? WTERMSIG(status) : WEXITSTATUS(status));
         clean += ok;
@@ -658,7 +680,9 @@ int main(int argc, char **argv) {
     }
     g_weights = argv[1];
     g_scratch = argv[2];
+    g_self = argv[0];
     bk_log_set_dir((g_scratch + "/logs").c_str());
+    if (argc == 5 && std::string(argv[3]) == "__exit_child") return exit_child(atoi(argv[4]));
     std::vector<std::string> want(argv + 3, argv + argc);
     auto on = [&](const char *name) {
         if (want.empty()) return true;
