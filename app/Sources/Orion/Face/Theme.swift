@@ -144,12 +144,21 @@ enum Theme {
             case swap
             /// Hover washes (unchanged: hover feedback stays quick).
             case hover
+            /// A click acknowledged: a chord cell lights at once.
+            case press
+            /// A transient light or note going out (the chord cell's flash, COPIED).
+            case fade
         }
 
         /// The value spring's response: about 98 % of the way there after this long.
         static let valueDuration = 0.45
         static let swapDuration = 0.25
         static let hoverDuration = 0.12
+        static let pressDuration = 0.08
+        /// How long a press's light stays before it fades.
+        static let pressHold = 0.22
+        /// How long a transient note (COPIED on a chord) stays before it fades; a second click restarts it.
+        static let noteHold = 1.2
 
         /// Tests set this; nil = ask the system (System Settings › Accessibility › Reduce motion).
         static var reduceMotionOverride: Bool?
@@ -158,7 +167,7 @@ enum Theme {
         }
 
         /// How long `kind` runs; nil = instant. Reduce Motion keeps the crossfades (opacity is not
-        /// motion) and the hover wash, and makes every moving value jump straight to its new place.
+        /// motion), the hover wash and the press light and its fade, and makes every moving value jump straight to its new place.
         /// Offscreen renders (Pocket.snapshot) draw the final frame: everything instant.
         static func duration(_ kind: Kind, reduce: Bool, snapshot: Bool = false) -> Double? {
             if snapshot { return nil }
@@ -166,6 +175,8 @@ enum Theme {
             case .value: return reduce ? nil : valueDuration
             case .swap: return swapDuration
             case .hover: return hoverDuration
+            case .press: return pressDuration
+            case .fade: return swapDuration
             }
         }
 
@@ -179,7 +190,7 @@ enum Theme {
             // mid-move instead of restarting from rest.
             case .value: return .spring(response: d, dampingFraction: valueDamping, blendDuration: 0)
             case .swap: return .easeInOut(duration: d)
-            case .hover: return .easeOut(duration: d)
+            case .hover, .press, .fade: return .easeOut(duration: d)
             }
         }
 
@@ -203,6 +214,8 @@ enum Theme {
         static var value: Animation? { onResolve?(.value); return animation(.value, reduce: reduceMotion, snapshot: Pocket.snapshot) }
         static var swap: Animation? { onResolve?(.swap); return animation(.swap, reduce: reduceMotion, snapshot: Pocket.snapshot) }
         static var hover: Animation? { onResolve?(.hover); return animation(.hover, reduce: reduceMotion, snapshot: Pocket.snapshot) }
+        static var press: Animation? { onResolve?(.press); return animation(.press, reduce: reduceMotion, snapshot: Pocket.snapshot) }
+        static var fade: Animation? { onResolve?(.fade); return animation(.fade, reduce: reduceMotion, snapshot: Pocket.snapshot) }
     }
 
     static func nsFace(_ size: CGFloat, bold: Bool = false) -> NSFont {

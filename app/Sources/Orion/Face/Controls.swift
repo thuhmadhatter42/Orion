@@ -284,6 +284,6 @@ private struct CapBody<Label: View>: View {
             // a lit cap glows (the house glow module draws it; High Contrast: none)
             .paletteGlow(HouseGlow.Full.litButton, palette, active: lit)
             .onHover { hover = $0 }
-            .animation(.easeOut(duration: 0.12), value: hover)
+            .animation(Theme.Motion.hover, value: hover)
     }
 }

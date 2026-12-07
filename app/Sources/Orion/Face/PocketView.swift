@@ -846,7 +846,7 @@ struct ChipMenuButton: View {
         }
         .buttonStyle(PlainButtonStyle())
         .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
+        .animation(Theme.Motion.hover, value: hover)
         .pointingHand()
     }
 }
@@ -1190,7 +1190,7 @@ private struct ChipSegment: View {
             Button(action: { if enabled { act() } }) { face.contentShape(Rectangle()) }
                 .buttonStyle(PlainButtonStyle())
                 .onHover { hover = $0 }
-                .animation(.easeOut(duration: 0.12), value: hover)
+                .animation(Theme.Motion.hover, value: hover)
                 .pointingHand()
                 .accessibility(label: Text(spoken))
                 .accessibility(addTraits: on ? .isSelected : [])

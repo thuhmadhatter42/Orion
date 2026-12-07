@@ -445,7 +445,7 @@ private struct FinderLink: View {
         }
         .buttonStyle(PlainButtonStyle())
         .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
+        .animation(Theme.Motion.hover, value: hover)
         .pointingHand()
         .accessibility(label: Text("Show in Finder"))
         .helpTip(HelpText.showInFinder)

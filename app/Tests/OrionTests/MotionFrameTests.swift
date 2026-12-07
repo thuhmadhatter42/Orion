@@ -107,6 +107,19 @@ final class MotionFrameTests: XCTestCase {
         XCTAssertLessThan(Theme.Motion.valueProgress(elapsed: Theme.Motion.valueDuration), 1)
     }
 
+    /// A chord click's lit flash and its COPIED note take their timings from the motion tokens (one source for
+    /// motion; they were hand-picked numbers in ChordCell). Both are opacity: kept under Reduce Motion.
+    func testChordPressAndCopiedTimingsAreMotionTokens() {
+        XCTAssertEqual(Theme.Motion.animation(.press, reduce: false), .easeOut(duration: Theme.Motion.pressDuration))
+        XCTAssertEqual(Theme.Motion.animation(.press, reduce: true), .easeOut(duration: Theme.Motion.pressDuration))
+        XCTAssertEqual(Theme.Motion.animation(.fade, reduce: true), .easeOut(duration: Theme.Motion.swapDuration))
+        XCTAssertNil(Theme.Motion.animation(.press, reduce: false, snapshot: true))
+        XCTAssertNil(Theme.Motion.animation(.fade, reduce: false, snapshot: true))
+        XCTAssertEqual(Theme.Motion.pressDuration, 0.08)
+        XCTAssertEqual(Theme.Motion.pressHold, 0.22)
+        XCTAssertEqual(Theme.Motion.noteHold, 1.2)
+    }
+
     // MARK: the views: they attach the motion tokens
 
     /// Hosts `view` and returns which motion tokens its body asked for while laid out.

@@ -546,7 +546,7 @@ private struct HelpCardHost: View {
                 }
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
-            .animation(.easeOut(duration: 0.12), value: shown?.tip.id)
+            .animation(Theme.Motion.hover, value: shown?.tip.id)
         }
     }
 
