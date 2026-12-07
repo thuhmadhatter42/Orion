@@ -7,8 +7,7 @@ J's complaint that started it: the old tips read "psychotic, very verbose"; "it 
 be a pop-up that's ten words where it could be three."
 
 Model: Pro Tools hover tooltips. A short title, at most one short line under it.
-(Length rule below is Beat Key's own. Still open 2026-11-18: not yet checked against real
-Pro Tools tooltips; the Studio D capture, TOOLTIPS.md, never landed.)
+(Length rule below is Beat Key's own. [CLOSED 2026-11-20 16:33: J, "the app is done… tested", closed the Board Talk tooltip-length check (record: vault `10-dev/beatkey/.remember/today-2026-11-20.done.md` 13:27 entry). The Studio D capture, TOOLTIPS.md, never landed; the rule stayed Beat Key's own.])
 
 ## The rules
 
@@ -19,7 +18,7 @@ Pro Tools tooltips; the Studio D capture, TOOLTIPS.md, never landed.)
    held by `HelpTests` and by the launch self-check `HelpText.problems`, which logs any
    tip over the cap to beatkey.log). Current table (counted from `HelpText.all` on
    2026-11-19): 69 tips in 11 sections, all titles unique; body median 38 characters,
-   7 words; longest 51. (A grep for `HelpTip(title:` finds fewer: the three permission
+   7 words; longest 51. [STATUS 2026-12-07: that count is old; the table has grown since (J's 2026-11-22 proofread, the 0.1.82 pocket, the plug-in face, 0.1.85 chord copy). Count `HelpText.all` again before quoting a number; the 60-character cap is unchanged (`HelpTip.maxBody = 60`, `Face/Help.swift:18`).] (A grep for `HelpTip(title:` finds fewer: the three permission
    tips are built by a helper, so count `HelpText.all`, not the source text.)
 3. **J's words for things.** receive key, get BPM, auto get key, pin / unpin, listen,
    send to Auto-Tune, new song, hold. Not "manual selection", "detect", "analyze" when

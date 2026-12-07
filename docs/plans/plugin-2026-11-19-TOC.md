@@ -16,15 +16,15 @@ Steps 3-6 (core) and 7-8 (shims) can run side by side. Steps 9-11 and 16 touch `
 - [x] 9. SwiftUI face, house kit → §9 (DAW renders open → §12)
 - [x] 10. SEND AUTO-TUNE button → §10 (Auto-Tune Pro check open → §12)
 - [x] 11. SEND BPM through app → §11 (Live / Logic / Artemis checks open → §12)
-- [ ] 12. Milestone A, J's check → §12
-- [ ] 13. AAX Native, signed → §13 (built + PACE-signed + validator on the MacBook Pro; Pro Tools on Sofia open)
-- [ ] 14. AudioSuite Analyze pass → §14 (built + signed + 80/80 app parity on the MacBook Pro; Pro Tools on Sofia open)
-- [ ] 15. MIDI variant → §15
-- [ ] 16. Installer and plug-in updates → §16
-- [ ] 17. Manual, What's New, licences → §17
-- [ ] 18. Ship gate, J publishes → §18
+- [ ] 12. Milestone A, J's check → §12 [CLOSED 2026-11-20 16:33: J, "the app is done… tested"; plug-in face, DOWNLOAD and AudioSuite passed on Studio D 2026-11-20, PICKUP 11-20 block]
+- [ ] 13. AAX Native, signed → §13 (built + PACE-signed + validator on the MacBook Pro; Pro Tools on Sofia open) [CLOSED 2026-11-20: Pro Tools ran on Studio D (PT 2025.6.1), not Sofia (no iLok there); AAX loaded with 0.1.81; `~/.claude/skills/plugin-formats/skills/aax/signing/workflows.md` §3]
+- [ ] 14. AudioSuite Analyze pass → §14 (built + signed + 80/80 app parity on the MacBook Pro; Pro Tools on Sofia open) [CLOSED 2026-11-20: AudioSuite (154.00 Eb) PASS on Studio D]
+- [ ] 15. MIDI variant → §15 [PARTLY CLOSED 2026-12-07: built in all three formats and in the installer (0.1.80+); VST3 MIDI into Live 10 proven on Sofia 2026-12-06 21:04; Logic's MIDI route on Studio E is still unrun (vault PICKUP CURRENT item 2)]
+- [ ] 16. Installer and plug-in updates → §16 [CLOSED: shipped in 0.1.84 (one pkg, plug-ins as choices)]
+- [ ] 17. Manual, What's New, licences → §17 [CLOSED: shipped in 0.1.80/0.1.81]
+- [ ] 18. Ship gate, J publishes → §18 [CLOSED: published 0.1.80 2026-11-20 11:18; current public release 0.1.87]
 - [x] 19. App onto the core → §19
-- [ ] 20. Close and save → §20
+- [ ] 20. Close and save → §20 [CLOSED: state saved repeatedly since; current = vault PICKUP CURRENT STATE 2026-12-07]
 
 ## Hand-offs (one per finished step: what it produced, what is next)
 

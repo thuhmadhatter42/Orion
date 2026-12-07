@@ -19,6 +19,8 @@ release must carry an `appcast.xml`, or update checks fail with a 404.
 - Public key: `SUPublicEDKey` in `app/Info.plist`. `generate_keys --account beat-key -p` prints it.
 - Notary profile `artemis-notary` in the login Keychain (`xcrun notarytool store-credentials`).
 
+[STATUS 2026-12-07: the repo now lives on the external volume, `/Volumes/J2023/10-dev/beatkey`, with a symlink at `~/dev/beatkey` (moved 2026-12-03). Builds and publishes fail unless J2023 is mounted. 0.1.86 was built but never published; 0.1.87 is the latest release (2026-12-07 03:59, log `app/build/publish-0.1.87.log`). Because every installed copy is a root-owned pkg install, updating a Mac needs an administrator password (or Sparkle's own prompt); `tools/update-mac.sh` skips root-owned copies and never installs the pkg.]
+
 ## Every release
 
 1. Bump `VERSION` (last number +1). The version is both `CFBundleVersion` and
@@ -71,7 +73,7 @@ Every launch, Beat Key also asks Sparkle for one background check (no timer).
 `plugin/build.sh` first; `BEATKEY_PLUGINS_PREBUILT=1` skips that): `Beat-Key-AU.pkg` (to
 `/Library/Audio/Plug-Ins/Components`), `Beat-Key-VST3.pkg` (`/Library/Audio/Plug-Ins/VST3`) and
 `Beat-Key-AAX.pkg` (`/Library/Application Support/Avid/Audio/Plug-Ins`): plain payloads, root-owned, not
-relocatable, one receipt each (`com.jshriver.orion.plugin.{au,vst3,aax}.pkg`). `distribution.xml` makes them
+relocatable, one receipt each (`com.jshriver.orion.plugin.{au,vst3,aax}.pkg`). The MIDI variants are packed the same way (`Beat-Key-{AU,VST3,AAX}-MIDI.pkg`, receipts `com.jshriver.orion.plugin.midi.{au,vst3,aax}.pkg`), so the installer holds seven components (`app/pkg/test.sh`). `distribution.xml` makes them
 choices under Customize. `start_selected` is Installer JS (`plugInStartsTicked`): with no `/Applications/Beat Key.app` or
 `Orion.app` (a fresh install) every plug-in starts ticked; with the app installed (an update) a plug-in starts ticked only
 when its bundle is already on disk (the six paths in `uninstall.manifest`), so a format a user declined is never forced on

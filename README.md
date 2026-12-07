@@ -43,6 +43,9 @@ Everything is under the menus or in Settings (Beat Key > Settings, ⌘,). The gl
 - **Export MIDI Tempo/Key file.** File > Export MIDI Tempo/Key File… (⌃⌥⌘E) saves a small `.mid` with the tempo and key, for any DAW.
 - **Open at login.** Settings > General > Open at Login.
 - **Log.** `~/Library/Logs/Beat Key/beatkey.log` records launches, quits and crashes, and every Listen session: what it hears, the input level once a second, each reading change, and why it stopped. Analyzer and helper stderr go to `analyzer.log`, the last download's yt-dlp runs to `last-run.log`; send them with a bug report.
+- **Plug-ins (AU, VST3, AAX).** The same installer carries Beat Key as a plug-in for Logic (AU), Ableton Live (VST3) and Pro Tools (AAX), plus a MIDI variant that holds the key's chord. The plug-in draws the app's window; SEND AUTO-TUNE and SEND BPM go through the app, and in Pro Tools DOWNLOAD imports a beat and AudioSuite Analyze reads a whole clip. On an update only the formats already on disk are ticked. Details: `app/RELEASING.md`, `THIRD-PARTY-LICENSES.md`.
+- **Chord click copies MIDI** (0.1.85). Clicking a chord plays it and copies it to the clipboard as raw MIDI plus a `.mid` file, so Pro Tools' MIDI Editor and Ableton Live can paste it; dragging still drops the `.mid`.
+- **One source, no silent switching.** If the one app you picked for Listen is not open or quits, Listen says so (THAT APP IS NOT OPEN / THAT APP QUIT) and stops; it never moves to Mac audio or another source by itself (the 2026-11-05 fallback to Mac audio is gone, `Live/LiveSession.swift`).
 - **Silent Listen.** When the source goes quiet for the gap (Settings, 3 s by default: under -50 dB, or nothing arriving) the reading starts over and the LCD says NO SOUND · CHECK SOURCE until sound returns.
 
 Permissions macOS may ask for, each only when you use the feature:
