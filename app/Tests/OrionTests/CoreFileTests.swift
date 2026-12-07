@@ -176,6 +176,46 @@ final class CoreFileTests: XCTestCase {
         return make(name, h + pcm)
     }
 
+    // MARK: decoding in chunks (app-release Someday "Core decodes whole files to RAM")
+
+    /// The mixer fed the decoder's output in pieces that split samples and frames anywhere gives exactly the
+    /// samples one whole buffer gives (bpm.py's decode + essentia MonoMixer), for float stereo, s16 stereo, mono.
+    func testTheMonoMixerIsTheSameInAnyChunking() throws {
+        var floats = Data(), shorts = Data()
+        for i in 0..<1001 {
+            for c in 0..<2 {
+                var f = Float(sin(Double(i) * 0.013 + Double(c))).bitPattern.littleEndian
+                floats.append(Data(bytes: &f, count: 4))
+                var v = Int16(truncatingIfNeeded: (i * 37 + c * 1000) % 65536 - 32768).littleEndian
+                shorts.append(Data(bytes: &v, count: 2))
+            }
+        }
+        for (raw, s16, nch) in [(floats, false, 2), (shorts, true, 2), (floats, false, 1), (shorts, true, 1)] {
+            var whole = FileReader.MonoMixer(channels: nch, s16: s16)
+            whole.add(raw)
+            let want = try whole.finish()
+            XCTAssertEqual(want.count, raw.count / (s16 ? 2 : 4) / nch)
+            for size in [1, 3, 7, 4096] {
+                var m = FileReader.MonoMixer(channels: nch, s16: s16)
+                var at = 0
+                while at < raw.count { let end = min(at + size, raw.count); m.add(raw.subdata(in: at..<end)); at = end }
+                let got = try m.finish()
+                XCTAssertEqual(got.map(\.bitPattern), want.map(\.bitPattern), "chunks of \(size), s16 \(s16), \(nch) ch")
+            }
+        }
+        var two = FileReader.MonoMixer(channels: 2, s16: false)
+        XCTAssertEqual(try { two.add(floats.prefix(8)); return try two.finish() }().count, 1)
+    }
+
+    func testAPartialSampleOrFrameAtTheEndIsRefused() {
+        var m = FileReader.MonoMixer(channels: 2, s16: false)
+        m.add(Data(count: 10))   // 2 whole samples (one frame) + 2 bytes
+        XCTAssertThrowsError(try m.finish()) { XCTAssertTrue("\($0)".contains("partial sample"), "\($0)") }
+        var f = FileReader.MonoMixer(channels: 2, s16: true)
+        f.add(Data(count: 6))    // 3 samples: one and a half frames
+        XCTAssertThrowsError(try f.finish()) { XCTAssertTrue("\($0)".contains("partial frame"), "\($0)") }
+    }
+
     func testAWavIsReadByTheCore() throws {
         let r = try reader()
         guard case .reading(let res) = r.read(clickWav("Click.wav", secs: 20)) else { return XCTFail("refused") }

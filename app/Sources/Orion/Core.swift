@@ -159,12 +159,22 @@ struct FileReader {
     }
 
     // MARK: decoding (bpm.py decode_ffmpeg + essentia MonoMixer)
+    //
+    // Memory (app-release Someday "Core decodes whole files to RAM", measured 2026-12-06 by reading this path):
+    // a 2-hour stereo file at 48 kHz is 48000 x 2 ch x 4 bytes x 7200 s = 2.76 GB of f32le from ffmpeg. Decoded
+    // whole, that was held three times at once: the raw Data (2.76 GB), the interleaved [Float] (2.76 GB) and
+    // the mono [Float] (1.38 GB), about 6.9 GB. Now ffmpeg's output is read in 1 MB pieces and mixed to mono as
+    // it arrives (MonoMixer), so decoding holds the mono signal (1.38 GB, reserved once from ffprobe's
+    // duration) plus one piece. The floor that remains is the core's: bk_analyze_buffer reads the whole clip,
+    // as bpm.py did (key and tempo are measured over the whole file), and resamples it to 44.1 kHz (1.27 GB)
+    // and 11.025 kHz (0.32 GB) beside the mono input: about 3 GB at the peak for that file, 0.4 GB for a
+    // 4-minute song. Going lower needs a streaming whole-file API in the core, which is a design change.
 
     /// (mono float32 at the file's own rate, that rate).
     func decode(_ file: URL) throws -> ([Float], Double) {
         let ffprobe = binDir.appendingPathComponent("ffprobe"), ffmpeg = binDir.appendingPathComponent("ffmpeg")
         let probe = try FileReader.run(ffprobe, ["-v", "error", "-select_streams", "a:0", "-show_entries",
-                                                 "stream=codec_name,sample_rate,channels", "-of", "json", file.path])
+                                                 "stream=codec_name,sample_rate,channels:format=duration", "-of", "json", file.path])
         guard let obj = try? JSONSerialization.jsonObject(with: probe) as? [String: Any],
               let stream = (obj["streams"] as? [[String: Any]])?.first,
               let sr = Int("\(stream["sample_rate"] ?? "")"), let ch = (stream["channels"] as? NSNumber)?.intValue, ch > 0
@@ -175,39 +185,66 @@ struct FileReader {
         if mp3 { args += ["-c:a", "mp3"] }
         args += ["-i", file.path, "-map", "0:a:0", "-ac", String(nch), "-f", mp3 ? "s16le" : "f32le",
                  "-c:a", mp3 ? "pcm_s16le" : "pcm_f32le", "-"]
-        let raw = try FileReader.run(ffmpeg, args)
-        return (try FileReader.mono(raw, channels: nch, s16: mp3), Double(sr))
+        var mixer = MonoMixer(channels: nch, s16: mp3)
+        // one allocation for the mono signal when the length is known (a growing array would copy it as it doubles)
+        if let d = Double("\((obj["format"] as? [String: Any])?["duration"] ?? "")"), d.isFinite, d > 0 {
+            mixer.reserve(frames: Int(d * Double(sr)) + sr)
+        }
+        try FileReader.stream(ffmpeg, args) { mixer.add($0) }
+        return (try mixer.finish(), Double(sr))
     }
 
-    /// Interleaved PCM -> mono: s16 / 32768 in float32 (numpy's astype + divide), then MonoMixer:
-    /// one channel as it is, two = 0.5 * (L + R).
-    static func mono(_ raw: Data, channels nch: Int, s16: Bool) throws -> [Float] {
-        let width = s16 ? 2 : 4
-        guard raw.count % width == 0 else { throw Failure(description: "ffmpeg gave a partial sample") }
-        let n = raw.count / width
-        guard n % nch == 0 else { throw Failure(description: "ffmpeg gave a partial frame") }
-        let frames = n / nch
-        var x = [Float](repeating: 0, count: n)
-        raw.withUnsafeBytes { buf in
-            if s16 {
-                for i in 0..<n {
-                    let v = Int16(littleEndian: buf.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))
-                    x[i] = Float(v) / Float(32768)
+    /// Interleaved PCM -> mono, fed in pieces of any size (a piece may split a sample or a frame): s16 / 32768
+    /// in float32 (numpy's astype + divide), then MonoMixer: one channel as it is, two = 0.5 * (L + R).
+    struct MonoMixer {
+        let channels: Int
+        let s16: Bool
+        private(set) var mono: [Float] = []
+        /// Bytes of a frame that has not fully arrived yet.
+        private var pending = Data()
+
+        init(channels: Int, s16: Bool) { self.channels = channels; self.s16 = s16 }
+
+        mutating func reserve(frames: Int) { mono.reserveCapacity(frames) }
+
+        mutating func add(_ piece: Data) {
+            let frameBytes = (s16 ? 2 : 4) * channels
+            var data = piece
+            if !pending.isEmpty { pending.append(piece); data = pending; pending = Data() }
+            let whole = data.count - data.count % frameBytes
+            if whole < data.count { pending = data.subdata(in: (data.startIndex + whole)..<data.endIndex) }
+            guard whole > 0 else { return }
+            let s16 = self.s16, nch = channels
+            data.withUnsafeBytes { buf in
+                func sample(_ i: Int) -> Float {
+                    if s16 { return Float(Int16(littleEndian: buf.loadUnaligned(fromByteOffset: i * 2, as: Int16.self))) / Float(32768) }
+                    return Float(bitPattern: UInt32(littleEndian: buf.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))
                 }
-            } else {
-                for i in 0..<n {
-                    x[i] = Float(bitPattern: UInt32(littleEndian: buf.loadUnaligned(fromByteOffset: i * 4, as: UInt32.self)))
+                for f in 0..<(whole / frameBytes) {
+                    mono.append(nch == 1 ? sample(f) : 0.5 * (sample(2 * f) + sample(2 * f + 1)))
                 }
             }
         }
-        if nch == 1 { return x }
-        var mono = [Float](repeating: 0, count: frames)
-        for i in 0..<frames { mono[i] = 0.5 * (x[2 * i] + x[2 * i + 1]) }
-        return mono
+
+        /// The mono signal; a piece of a sample or of a frame left over is refused.
+        mutating func finish() throws -> [Float] {
+            let width = s16 ? 2 : 4
+            if pending.count % width != 0 { throw Failure(description: "ffmpeg gave a partial sample") }
+            if !pending.isEmpty { throw Failure(description: "ffmpeg gave a partial frame") }
+            return mono
+        }
     }
 
     /// Runs a tool, returns its stdout; a non-zero exit throws with the tail of its stderr.
     static func run(_ exe: URL, _ args: [String]) throws -> Data {
+        var all = Data()
+        try stream(exe, args) { all.append($0) }
+        return all
+    }
+
+    /// Runs a tool, handing its stdout over in pieces of up to 1 MB as they come (never all of it at once);
+    /// a non-zero exit throws with the tail of its stderr.
+    static func stream(_ exe: URL, _ args: [String], _ piece: (Data) -> Void) throws {
         let p = Process()
         p.executableURL = exe
         p.arguments = args
@@ -220,13 +257,20 @@ struct FileReader {
         let g = DispatchGroup()
         g.enter()
         DispatchQueue.global(qos: .utility).async { errData = err.fileHandleForReading.readDataToEndOfFile(); g.leave() }
-        let data = out.fileHandleForReading.readDataToEndOfFile()
+        var readError: Error?
+        while true {
+            let d: Data?
+            do { d = try out.fileHandleForReading.read(upToCount: 1 << 20) } catch { readError = error; break }
+            guard let d, !d.isEmpty else { break }
+            piece(d)
+        }
+        if readError != nil { p.terminate() }
         g.wait()
         p.waitUntilExit()
+        if let readError { throw Failure(description: "reading \(exe.lastPathComponent)'s output failed: \(readError)") }
         guard p.terminationReason == .exit, p.terminationStatus == 0 else {
             let tail = String(decoding: errData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines).suffix(300)
             throw Failure(description: "\(exe.lastPathComponent) exit \(p.terminationStatus): \(tail)")
         }
-        return data
     }
 }
