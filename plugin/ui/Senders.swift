@@ -7,8 +7,9 @@ import Foundation
 //   SEND BPM:       the plug-in asks the Beat Key app, the app's Send to DAW drivers set the tempo,
 //                   the app answers, the face reads the session tempo back as the proof.
 //                   Contract: BeatKeyShared/PluginSend.swift, docs/protocol-beatkey-broadcast.md.
-// Every outcome is one log line (bkp_log_send) and one short line on the face. Never silent. A SEND BPM
-// that fails also writes its one beatkey.log line (PluginErrorLog, app-listener), as DOWNLOAD does.
+// Every outcome is one log line (bkp_log_send) and one short line on the face. Never silent. A send that
+// fails also writes its one beatkey.log line (PluginErrorLog: SEND BPM app-listener, SEND AUTO-TUNE
+// autotune-send), as DOWNLOAD does.
 
 /// What a send ends with, for the face: one short line, a longer detail (tooltip + log), an optional link.
 struct SendResult: Equatable {
@@ -44,6 +45,7 @@ enum AutoTuneButton {
         let r = SendResult(ok: false, line: "Auto-Tune hand-off failed. See log.",
                            detail: "could not write \(url.path) (the reason is the line above)")
         FaceLog.send(token, what: "AUTO-TUNE", value: key, ok: false, outcome: r.detail)
+        PluginErrorLog.write(.autotuneSend, "SEND AUTO-TUNE \(key) failed: could not write \(url.path) (the reason is in plugin.log)")
         return r
     }
 }

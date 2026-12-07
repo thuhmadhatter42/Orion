@@ -1,15 +1,22 @@
 import Foundation
 
 /// House kit error logging for the plug-in (overnight plan §6): every plug-in failure path (download
-/// hand-off, PTSL connect, PTSL import, app-listener hand-off, face load) writes ONE line into the
-/// app's own log, ~/Library/Logs/Beat Key/beatkey.log, the file the app's REPORT button attaches:
+/// hand-off, PTSL connect, PTSL import, app-listener hand-off, face load, SEND AUTO-TUNE, MIDI drag, and
+/// the C layer's failures through bkp.h's failure hook: analysis, AudioSuite, state restore, MIDI) writes
+/// ONE line into the app's own log, ~/Library/Logs/Beat Key/beatkey.log, the file the app's REPORT
+/// button attaches:
 ///
 ///   2026-11-20 03:12:44.120 [plugin host=Pro Tools] download: the Beat Key app didn't answer in 45 s
 ///
 /// One O_APPEND write per line, so the app and any number of plug-ins can share the file.
 /// $BEATKEY_LOG_DIR moves the folder (tests; the same variable the core's plugin.log honours).
 public enum PluginErrorLog {
-    public enum Source: String { case download, ptslConnect = "ptsl-connect", ptslImport = "ptsl-import", appListener = "app-listener", faceLoad = "face-load" }
+    public enum Source: String, CaseIterable {
+        case download, ptslConnect = "ptsl-connect", ptslImport = "ptsl-import", appListener = "app-listener", faceLoad = "face-load"
+        case autotuneSend = "autotune-send", midiDrag = "midi-drag"
+        /// The C layer's (plugin/shared/bkp.h BKP_FAIL_*, the same strings).
+        case analysis, audiosuite, stateRestore = "state-restore", midi
+    }
 
     public static var directory: URL {
         if let d = ProcessInfo.processInfo.environment["BEATKEY_LOG_DIR"], !d.isEmpty { return URL(fileURLWithPath: d) }

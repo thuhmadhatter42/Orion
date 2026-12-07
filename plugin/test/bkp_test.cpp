@@ -17,7 +17,9 @@
  *   midi       the MIDI variant's notes (plan step 15): enable and its refusals; a host that takes no
  *              MIDI; the pin's chord on, a change = offs then ons, bypass = offs; a real reading's chord is
  *              the key bkp_key_in_use names (one rule); the path under the tripwire; the route log lines
- * Usage: bkp_test <weights.bkw> <scratch folder> [passthru|tripwire|live|state|marker|clip|midi ...]
+ *   fail       the failure hook: weights, state, AudioSuite and MIDI refusals each reach it once, with their
+ *              source and plugin.log's words; no hook = plugin.log only
+ * Usage: bkp_test <weights.bkw> <scratch folder> [fail|passthru|tripwire|live|state|marker|clip|midi ...]
  * BEATKEY_LOG_DIR must point inside the scratch folder (plugin/test.sh sets it).
  */
 #include <atomic>
@@ -139,6 +141,63 @@ bool wait_bpm(bkp_instance *p) {
         sleep_ms(10);
     }
     return false;
+}
+
+// ------------------------------------------------------------------ fail
+// The failure hook (bkp.h): each failure is one plugin.log line AND one hook call with its source and the
+// same words, tagged with the instance's area; no hook = plugin.log only.
+struct FailCall { std::string source, line; };
+std::vector<FailCall> g_fails;
+void record_fail(const char *source, const char *line) { g_fails.push_back({source ? source : "", line ? line : ""}); }
+
+void test_fail() {
+    printf("== failure hook (beatkey.log through the face)\n");
+    bkp_set_failure_hook(record_fail);
+    g_fails.clear();
+    const bool fresh = !bk_ready();
+    bkp_instance *n = make("FAILW", false);   // no weights: an analysis failure, before any face exists
+    if (fresh) {
+        CHECK(g_fails.size() == 1 && g_fails[0].source == BKP_FAIL_ANALYSIS, "weights refusal: %zu hook calls", g_fails.size());
+        CHECK(!g_fails.empty() && g_fails[0].line.find("FAILW#") == 0 && g_fails[0].line.find("REFUSED: no weights file") != std::string::npos,
+              "weights line '%s'", g_fails.empty() ? "" : g_fails[0].line.c_str());
+    }
+    bkp_destroy(n);
+
+    bkp_instance *p = make("FAIL", false);   // no weights, so passthru after this still sees a fresh process
+    char err[256];
+    const uint8_t junk[20] = {1, 2, 3};
+    g_fails.clear();
+    size_t mark = log_mark();
+    CHECK(bkp_state_load(p, junk, sizeof junk, err, sizeof err) == -1, "junk state accepted");
+    CHECK(g_fails.size() == 1 && g_fails[0].source == BKP_FAIL_STATE, "state refusal: %zu hook calls", g_fails.size());
+    if (!g_fails.empty()) {
+        const std::string &l = g_fails[0].line;
+        CHECK(l.find("FAIL#") == 0 && l.find("REFUSED: the session's saved state (20 bytes): not a Beat Key state") != std::string::npos,
+              "state line '%s'", l.c_str());
+        const std::string words = l.substr(l.find(' ') + 1);
+        const std::string t = log_text().substr(mark);
+        CHECK(t.find(words) != std::string::npos, "plugin.log lacks the hook's words");
+        CHECK(t.find(words) == t.rfind(words), "plugin.log has the state refusal twice");
+    }
+
+    g_fails.clear();
+    CHECK(bkp_clip_begin(p, 44100, 44100, err, sizeof err) == -1, "a live instance began a clip");
+    CHECK(g_fails.size() == 1 && g_fails[0].source == BKP_FAIL_AUDIOSUITE &&
+              g_fails[0].line.find("REFUSED: whole clip: this instance plays live") != std::string::npos,
+          "clip refusal: %zu hook calls", g_fails.size());
+
+    g_fails.clear();
+    const uint8_t notes[BKP_MIDI_KEYS][BKP_MIDI_NOTES] = {};
+    CHECK(bkp_midi_enable(p, notes, 0, 100) == -1, "MIDI enable with 0 notes accepted");
+    CHECK(g_fails.size() == 1 && g_fails[0].source == BKP_FAIL_MIDI, "MIDI refusal: %zu hook calls", g_fails.size());
+
+    // no hook: plugin.log still has the line, nothing is called
+    bkp_set_failure_hook(nullptr);
+    g_fails.clear();
+    mark = log_mark();
+    CHECK(bkp_state_load(p, junk, sizeof junk, err, sizeof err) == -1, "junk state accepted (no hook)");
+    CHECK(g_fails.empty() && log_has_since(mark, "REFUSED: the session's saved state"), "no hook: %zu calls", g_fails.size());
+    bkp_destroy(p);
 }
 
 // ------------------------------------------------------------------ passthru
@@ -769,7 +828,7 @@ void test_midi() {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: bkp_test <weights.bkw> <scratch folder> [passthru|tripwire|live|state|marker|clip|midi ...]\n");
+        fprintf(stderr, "usage: bkp_test <weights.bkw> <scratch folder> [fail|passthru|tripwire|live|state|marker|clip|midi ...]\n");
         return 2;
     }
     g_weights = argv[1];
@@ -784,6 +843,7 @@ int main(int argc, char **argv) {
         for (int i = 3; i < argc; i++) if (strcmp(argv[i], name) == 0) return true;
         return false;
     };
+    if (want("fail")) test_fail();
     if (want("passthru")) test_passthru();
     if (want("tripwire")) test_tripwire();
     if (want("live")) test_live();

@@ -5,6 +5,7 @@ import SwiftUI
 // slices. Compiled with the face's own sources under module BeatKeyFaceTest. Opens no window on screen:
 // the face is drawn offscreen into PNGs (argv[2]) for a person or an agent to read.
 //   1. shared code: the 24 key names are the core's (bk_key_index), Board Talk tips <= 60 characters,
+//      the plug-in's chord and keyboard help promise no sound,
 //      the send contract round-trips and refuses bad payloads
 //   2. a real instance fed 16 s of a C-major chord at 120 BPM: the face reads key + BPM through the token
 //   3. SEND AUTO-TUNE writes the hand-off to a temp path (never ~/Music), and refuses with no key
@@ -17,6 +18,8 @@ import SwiftUI
 //   6. the MIDI variant (plan step 15): the C side's chord table is the app's Harmony for all 24 keys; a
 //      MIDI instance's notes through bkp_view_midi_enable; the face's route lines; the drag-out .mid is
 //      MidiExport's bytes; a render with the .MID chip
+//   7. failures into beatkey.log: a C refusal through the failure hook, a failed SEND AUTO-TUNE and a failed
+//      MIDI drag are each ONE line with their source; every BKP_FAIL_* is a PluginErrorLog.Source
 
 var failures = 0
 var checks = 0
@@ -85,6 +88,13 @@ struct FaceTest {
         }
         check(KeyNames.all.count == 24 && Set(KeyNames.all).count == 24, "24 distinct key names")
         for t in FaceTips.all { check(t.count <= FaceTips.maxBody, "tip over \(FaceTips.maxBody): \(t)") }
+        // the plug-in's chord click copies with no sound, and its keyboard does not play: no help line says so
+        for line in [HelpText.chords.body, HelpText.chordTip("C"), HelpText.chordHint(), HelpText.keyboard.body] {
+            check(!line.lowercased().contains("play"), "plug-in help promises a sound: \(line)")
+        }
+        check(HelpText.chords.body == "Click to copy MIDI. Drag to drop a clip.", "plug-in CHORDS tip: \(HelpText.chords.body)")
+        check(HelpText.chordTip("C").contains("copy its MIDI clip"), "plug-in chord tip says copy")
+        check(HelpText.chords.body.count <= HelpTip.maxBody && HelpText.keyboard.body.count <= HelpTip.maxBody, "plug-in tips <= 60")
         let req = PluginSend.Request(requestID: "abc", bpm: 141.98, hostBundleID: "com.ableton.live", hostName: "Live", hostPid: 42)
         let back = PluginSend.Request.decode(req.userInfo)
         check(back.request == req && back.refusal == nil, "send request round trip")
@@ -450,6 +460,30 @@ struct FaceTest {
         bkp_destroy(pm)
         check(logText(logDir).contains("MIDI: 1 chord changes sent"), "MIDI close line")
         _ = w4
+
+        // ---- 7. failures into beatkey.log: each one line, its source, from C (the failure hook bkp_view.c
+        //         installs at load) and from Swift (SEND AUTO-TUNE, MIDI drag)
+        for src in [BKP_FAIL_ANALYSIS, BKP_FAIL_AUDIOSUITE, BKP_FAIL_STATE, BKP_FAIL_MIDI] {
+            check(PluginErrorLog.Source(rawValue: src) != nil, "C failure source '\(src)' has no PluginErrorLog.Source")
+        }
+        func newAppLines(_ since: Int) -> [String] { Array(appLog().dropFirst(since)) }
+        var since = appLog().count
+        let junk = [UInt8](repeating: 7, count: 20)
+        check(bkp_state_load(p, junk, junk.count, nil, 0) == -1, "junk state accepted")
+        var fl = newAppLines(since)
+        check(fl.count == 1 && fl[0].contains("] state-restore: ") && fl[0].contains("REFUSED: the session's saved state (20 bytes)"),
+              "C state refusal: one beatkey.log line \(fl)")
+        let blocker = FileManager.default.temporaryDirectory.appendingPathComponent("bk-face-blocker-\(UUID().uuidString)")
+        FileManager.default.createFile(atPath: blocker.path, contents: Data())
+        since = appLog().count
+        let atFail = AutoTuneButton.send(token: token, key: "C", to: blocker.appendingPathComponent("sub/Auto-Key.handoff"))
+        fl = newAppLines(since)
+        check(!atFail.ok && fl.count == 1 && fl[0].contains("] autotune-send: SEND AUTO-TUNE C failed"), "Auto-Tune failure: one beatkey.log line \(fl)")
+        since = appLog().count
+        check(MidiOut.write(token: token, state: withBPM, in: blocker.appendingPathComponent("sub")) == nil, "drag wrote under a file")
+        fl = newAppLines(since)
+        check(fl.count == 1 && fl[0].contains("] midi-drag: MIDI drag failed"), "MIDI drag failure: one beatkey.log line \(fl)")
+        try? FileManager.default.removeItem(at: blocker)
 
         // ---- closed instance: the face says so and never touches it
         bkp_view_unregister(token)

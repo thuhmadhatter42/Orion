@@ -26,6 +26,20 @@ public func bkp_view_create(_ token: UInt64) -> UnsafeMutableRawPointer? {
     return Unmanaged.passRetained(view).autorelease().toOpaque()
 }
 
+/// bkp.h's failure hook (installed by bkp_view.c at load): a C-side failure as ONE beatkey.log line, so the
+/// app's REPORT carries it. plugin.log already has the line (bkp_fail wrote it). Any non-audio thread.
+@_cdecl("bkp_face_failure")
+public func bkp_face_failure(_ source: UnsafePointer<CChar>?, _ line: UnsafePointer<CChar>?) {
+    let src = source.map { String(cString: $0) } ?? ""
+    let text = line.map { String(cString: $0) } ?? "(no line)"
+    guard let s = PluginErrorLog.Source(rawValue: src) else {
+        // a BKP_FAIL_* with no Source case: face_test refuses that build; say it loud if one slips through
+        FaceLog.line(0, "REFUSED: failure source '\(src)' is not a PluginErrorLog source; not in beatkey.log: \(text)")
+        return
+    }
+    if !PluginErrorLog.write(s, text) { FaceLog.line(0, "beatkey.log not writable; this failure is in plugin.log only: \(text)") }
+}
+
 /// The face's size now (ADVANCED widens it), for the shims' getSize (bkp_view.h). Main thread.
 @_cdecl("bkp_face_size")
 public func bkp_face_size(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?) {

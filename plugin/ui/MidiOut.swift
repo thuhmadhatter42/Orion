@@ -81,7 +81,9 @@ enum MidiOut {
             FaceLog.line(token, "MIDI DRAG: wrote \(url.path) (\(bytes.count) bytes, tempo \(s.bpmText ?? "none"), key \(s.key ?? "none"))")
             return url
         } catch {
-            FaceLog.line(token, "MIDI DRAG FAILED: could not write \(url.path): \(error.localizedDescription)")
+            let why = "could not write \(url.path): \(error.localizedDescription)"
+            FaceLog.line(token, "MIDI DRAG FAILED: \(why)")
+            PluginErrorLog.write(.midiDrag, "MIDI drag failed: \(why)")
             return nil
         }
     }

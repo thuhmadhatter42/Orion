@@ -15,6 +15,10 @@
 #error "BKP_VERSION is not defined: build the plug-in with plugin/build.sh (it reads the repo's VERSION)"
 #endif
 
+/* The face's beatkey.log writer is bkp.h's failure hook from the moment this binary loads (before any
+ * instance exists): stores a function pointer, calls nothing. */
+__attribute__((constructor)) static void install_failure_hook(void) { bkp_set_failure_hook(bkp_face_failure); }
+
 #define BKP_VIEW_SLOTS 256
 static pthread_mutex_t g_mu = PTHREAD_MUTEX_INITIALIZER;
 static struct { uint64_t token; bkp_instance *p; } g_slots[BKP_VIEW_SLOTS];

@@ -47,6 +47,7 @@ static_assert(std::atomic<double>::is_always_lock_free, "the host-tempo slot mus
 static_assert(std::atomic<bk_analyzer *>::is_always_lock_free, "the analyzer hand-over must be lock-free");
 
 std::atomic<unsigned> g_serial{0};    // instance numbers for the log ("VST3#3")
+std::atomic<bkp_failure_hook> g_failure_hook{nullptr};   // bkp_set_failure_hook: the face's beatkey.log writer
 std::mutex g_marker_mu;               // this format's copy of the layer: open instances + its marker
 int g_open = 0;
 
@@ -270,7 +271,7 @@ bk_analyzer *take_live(bkp_instance *p, bk_analyzer *replacement) {
     bk_analyzer *old = p->live.exchange(replacement, std::memory_order_seq_cst);
     for (int i = 0; p->inside.load(std::memory_order_seq_cst) != 0; i++) {
         if (i == 200000) {   // ~20 s: the audio thread is stuck inside the core; leaking beats freeing under it
-            bkp_log(p, "REFUSED: the audio thread did not leave the analyzer for 20 s; the old analyzer is left alive");
+            bkp_fail(p, BKP_FAIL_ANALYSIS, "REFUSED: the audio thread did not leave the analyzer for 20 s; the old analyzer is left alive");
             return nullptr;
         }
         usleep(100);
@@ -341,15 +342,36 @@ void bkp_log(bkp_instance *p, const char *fmt, ...) {
     bk_log(p ? p->area.c_str() : "plugin", "%s", line);
 }
 
+void bkp_set_failure_hook(bkp_failure_hook hook) { g_failure_hook.store(hook); }
+
+// The hook's half of a failure (beatkey.log through the face), for a line plugin.log already has.
+static void fail_hook(bkp_instance *p, const char *source, const char *line) {
+    if (bkp_failure_hook h = g_failure_hook.load()) {
+        char tagged[1100];
+        snprintf(tagged, sizeof tagged, "%s %s", p ? p->area.c_str() : "plugin", line);
+        h(source, tagged);
+    }
+}
+
+void bkp_fail(bkp_instance *p, const char *source, const char *fmt, ...) {
+    char line[1024];
+    va_list ap;
+    va_start(ap, fmt);
+    vsnprintf(line, sizeof line, fmt, ap);
+    va_end(ap);
+    bk_log(p ? p->area.c_str() : "plugin", "%s", line);
+    fail_hook(p, source, line);
+}
+
 bkp_instance *bkp_create(const bkp_config *cfg) {
     bkp_instance *p = new (std::nothrow) bkp_instance;
     if (!p) {
-        bk_log("plugin", "REFUSED: out of memory creating a plug-in instance");
+        bkp_fail(nullptr, BKP_FAIL_ANALYSIS, "REFUSED: out of memory creating a plug-in instance");
         return nullptr;
     }
     p->scratch = new (std::nothrow) float[(size_t)kMaxCh * kScratch];
     if (!p->scratch) {
-        bk_log("plugin", "REFUSED: out of memory for the instance's scratch");
+        bkp_fail(nullptr, BKP_FAIL_ANALYSIS, "REFUSED: out of memory for the instance's scratch");
         delete p;
         return nullptr;
     }
@@ -378,10 +400,10 @@ bkp_instance *bkp_create(const bkp_config *cfg) {
     if (!bk_ready()) {
         if (p->weights_path.empty()) {
             snprintf(err, sizeof err, "no weights file (%s)", where_why.empty() ? "no bundle or path was given" : where_why.c_str());
-            bkp_log(p, "REFUSED: %s; the plug-in passes audio through and does not analyze", err);
+            bkp_fail(p, BKP_FAIL_ANALYSIS, "REFUSED: %s; the plug-in passes audio through and does not analyze", err);
         } else if (bk_load_weights(p->weights_path.c_str(), err, sizeof err) != BK_OK) {
-            bkp_log(p, "REFUSED: weights not loaded from %s; the plug-in passes audio through and does not analyze",
-                    p->weights_path.c_str());
+            bkp_fail(p, BKP_FAIL_ANALYSIS, "REFUSED: weights not loaded from %s (%s); the plug-in passes audio through and does not analyze",
+                     p->weights_path.c_str(), err);
         }
     }
     p->why_not = bk_ready() ? "Waiting for the host to start audio."
@@ -428,6 +450,9 @@ int bkp_prepare(bkp_instance *p, double sample_rate) {
     if (!a) {
         p->rate = 0.0;
         p->why_not = std::string("Not analyzing: ") + err;
+        char line[400];
+        snprintf(line, sizeof line, "REFUSED: no analyzer at %.0f Hz: %s", sample_rate, err);
+        fail_hook(p, BKP_FAIL_ANALYSIS, line);   // plugin.log has the core's own line (bk_analyzer_create)
         return -1;
     }
     p->rate = sample_rate;
@@ -605,7 +630,7 @@ void bkp_log_send(bkp_instance *p, const char *what, const char *value, int ok, 
 size_t bkp_state_save(bkp_instance *p, uint8_t *buf, size_t cap) {
     if (!p) return 0;
     if (!buf || cap < kHeader + kPayloadV1) {
-        bkp_log(p, "REFUSED: state save given %zu bytes of room, it needs %zu", buf ? cap : 0, kHeader + kPayloadV1);
+        bkp_fail(p, BKP_FAIL_STATE, "REFUSED: state save given %zu bytes of room, it needs %zu", buf ? cap : 0, kHeader + kPayloadV1);
         return 0;
     }
     bk_snapshot s;
@@ -614,7 +639,7 @@ size_t bkp_state_save(bkp_instance *p, uint8_t *buf, size_t cap) {
     Put w{buf + kHeader};
     put_payload(w, p, p->has_held, p->held);
     if (w.n != kPayloadV1) {   // a layout change without a new version would corrupt every session
-        bkp_log(p, "REFUSED: state payload is %zu bytes, the layout says %zu", w.n, kPayloadV1);
+        bkp_fail(p, BKP_FAIL_STATE, "REFUSED: state payload is %zu bytes, the layout says %zu", w.n, kPayloadV1);
         return 0;
     }
     Put h{buf};
@@ -632,7 +657,7 @@ int bkp_state_load(bkp_instance *p, const uint8_t *buf, size_t len, char *err, s
     char why[200] = {0};
     auto refuse = [&](void) {
         if (err && err_cap) snprintf(err, err_cap, "%s", why);
-        bkp_log(p, "REFUSED: the session's saved state (%zu bytes): %s; kept what the instance had", len, why);
+        bkp_fail(p, BKP_FAIL_STATE, "REFUSED: the session's saved state (%zu bytes): %s; kept what the instance had", len, why);
         return -1;
     };
     if (len == 0) return 0;   // nothing saved: a fresh instance
@@ -717,18 +742,18 @@ int bkp_midi_enable(bkp_instance *p, const uint8_t notes[BKP_MIDI_KEYS][BKP_MIDI
     if (!p) return -1;
     std::lock_guard<std::mutex> g(p->mu);
     if (p->midi_on.load()) {
-        bkp_log(p, "REFUSED: MIDI enable: already the MIDI variant; the chords stay as they were");
+        bkp_fail(p, BKP_FAIL_MIDI, "REFUSED: MIDI enable: already the MIDI variant; the chords stay as they were");
         return -1;
     }
     if (!notes || count < 1 || count > BKP_MIDI_NOTES || velocity < 1 || velocity > 127) {
-        bkp_log(p, "REFUSED: MIDI enable: %s, %d notes a chord, velocity %d; this instance sends no MIDI",
+        bkp_fail(p, BKP_FAIL_MIDI, "REFUSED: MIDI enable: %s, %d notes a chord, velocity %d; this instance sends no MIDI",
                 notes ? "chords given" : "no chords", count, velocity);
         return -1;
     }
     for (int k = 0; k < BKP_MIDI_KEYS; k++)
         for (int i = 0; i < count; i++)
             if (notes[k][i] > 127) {
-                bkp_log(p, "REFUSED: MIDI enable: key %s note %d is %u (MIDI notes are 0-127); this instance sends no MIDI",
+                bkp_fail(p, BKP_FAIL_MIDI, "REFUSED: MIDI enable: key %s note %d is %u (MIDI notes are 0-127); this instance sends no MIDI",
                         bk_key_name(k), i + 1, (unsigned)notes[k][i]);
                 return -1;
             }
@@ -851,7 +876,7 @@ int bkp_clip_begin(bkp_instance *p, double rate, uint64_t frames, char *err, siz
     }
     if (b[0]) {
         say(err, err_cap, b);
-        bkp_log(p, "REFUSED: whole clip: %s", b);
+        bkp_fail(p, BKP_FAIL_AUDIOSUITE, "REFUSED: whole clip: %s", b);
         return -1;
     }
     p->clip_open = true;
@@ -963,8 +988,8 @@ int bkp_clip_end(bkp_instance *p, const char *how, bk_reading *out, char *err, s
             std::lock_guard<std::mutex> g(p->mu);
             p->why_not = "Couldn't read the selection: " + why;
         }
-        bkp_log(p, "%s REFUSED: %s (%d ch, %.1f s at %.0f Hz); the reading the instance had is kept", run, why.c_str(), nch,
-                secs, rate);
+        bkp_fail(p, BKP_FAIL_AUDIOSUITE, "%s REFUSED: %s (%d ch, %.1f s at %.0f Hz); the reading the instance had is kept", run,
+                 why.c_str(), nch, secs, rate);
         return -1;
     }
     {

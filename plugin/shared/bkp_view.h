@@ -82,6 +82,12 @@ int bkp_view_midi_enable(bkp_instance *p);
  * key index k (bk_key_index order), returns the notes per chord (0 = none) and sets *velocity. */
 int bkp_face_midi_chords(uint8_t notes[BKP_MIDI_KEYS][BKP_MIDI_NOTES], int *velocity);
 
+/* ---- failures into beatkey.log ----
+ * Implemented by the Swift face (plugin/ui/FaceBridge.swift, @_cdecl): one bkp_fail failure as ONE
+ * beatkey.log line (PluginErrorLog).  bkp_view.c installs it as bkp.h's failure hook when the binary
+ * loads, so failures before any face opens (the weights, at bkp_create) are carried too. */
+void bkp_face_failure(const char *source, const char *line);
+
 #ifdef __cplusplus
 }
 #endif

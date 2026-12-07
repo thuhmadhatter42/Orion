@@ -188,6 +188,22 @@ const char *bkp_format(const bkp_instance *p);
  * the audio thread. */
 void bkp_log(bkp_instance *p, const char *fmt, ...) __attribute__((format(printf, 2, 3)));
 
+/* ---- failures the app's REPORT carries (house kit error logging) ----
+ * A failure a person would report (the weights, an analyzer that would not start, an AudioSuite run
+ * refused, a session state refused, MIDI refused) is written to plugin.log (bkp_log) AND handed to the
+ * failure hook, which the Swift face installs when its binary loads (bkp_view.c -> bkp_face_failure,
+ * plugin/ui/FaceBridge.swift) to write it as ONE beatkey.log line (PluginErrorLog).  `source` is one of
+ * BKP_FAIL_* (PluginErrorLog.Source's raw values; face_test checks they match); `line` starts with the
+ * instance's area ("AAX#2").  Any non-audio thread.  No hook (bkp_test's own, or none) = plugin.log only. */
+#define BKP_FAIL_ANALYSIS   "analysis"
+#define BKP_FAIL_AUDIOSUITE "audiosuite"
+#define BKP_FAIL_STATE      "state-restore"
+#define BKP_FAIL_MIDI       "midi"
+typedef void (*bkp_failure_hook)(const char *source, const char *line);
+void bkp_set_failure_hook(bkp_failure_hook hook);
+/* One failure: its plugin.log line (bkp_log) and the hook's beatkey.log line, the same words. */
+void bkp_fail(bkp_instance *p, const char *source, const char *fmt, ...) __attribute__((format(printf, 3, 4)));
+
 #ifdef __cplusplus
 }
 #endif
