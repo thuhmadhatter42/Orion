@@ -134,7 +134,15 @@ struct CookieFile {
     }
 
     /// Log Out / a stale login. Removed outright, not to the Trash: a login in the Trash is still a login.
-    func delete() { try? FileManager.default.removeItem(at: url) }
+    /// A failure is logged: the login is still on disk (no file = nothing to do).
+    func delete() {
+        guard exists else { return }
+        do { try FileManager.default.removeItem(at: url) }
+        catch {
+            let e = error as NSError
+            AppLog.log("ERROR: YouTube login could not be deleted, it is still saved (\(e.domain) \(e.code))")
+        }
+    }
 }
 
 /// Whether a saved login exists (the app menu's Log Out of YouTube), and logging out.
