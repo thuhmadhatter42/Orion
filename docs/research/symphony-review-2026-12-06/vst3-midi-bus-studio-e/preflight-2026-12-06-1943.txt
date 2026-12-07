@@ -1,0 +1,10 @@
+Studio E preflight, 2026-12-06 19:43 PST, ssh j@studio-e-2 (via ~/.claude/scripts/ssh-rc)
+macOS 14.8.9
+console user (stat -f %Su /dev/console): studioe   <- the room account; hosts.tsv says never use it
+who: studioe console Dec 4 18:45
+screencapture -x ~/shot.png as j: "could not create image from display 0" (j does not hold the console)
+HIDIdleTime: 58111 s
+Beat Key MIDI.vst3 CFBundleShortVersionString: 0.1.84 ; Beat Key.app 0.1.84
+update-mac.sh 0.1.86 run (scratchpad update-studios.log 19:43:11): NOT UPDATED, exit 6, bundles owned by root ("the pkg installer replaces it")
+Hosts installed: /Applications/Ableton Live 10 Suite.app, Logic Pro X.app (no REAPER, no Bitwig)
+Result: no GUI test possible as j; nothing launched, no temp files created.

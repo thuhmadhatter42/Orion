@@ -1,0 +1,7 @@
+Sofia preflight, 2026-12-06 19:46-19:48 PST, ssh js-mac-pro (jshriver) via ~/.claude/scripts/ssh-rc
+sofia-screen.sh status: "session: jshriver physical display LOCKED" / "mine (jshriver): LOCKED - its owner unlocks it"; display power 1 of 4; HIDIdleTime 233936 s
+Live: /Applications/Ableton Live 10 Suite.app 10.1.43 ; /Applications/Ableton Live 12 Suite.app 12.4.16 ; neither running
+Beat Key MIDI.vst3: NOT in /Library/Audio/Plug-Ins/VST3 (empty for Beat*). Found in ~/Library/Audio/Plug-Ins/VST3: Beat Key MIDI.vst3 0.1.85 (x86_64 arm64, mtime Dec 5 18:30), Beat Key.vst3 0.1.85
+plugin.log: ~/Library/Logs/Beat Key/plugin.log, 199 lines, last entry 2026-11-20 04:05 (AU-MIDI only; no VST3 lines yet)
+On-screen: an alert from another session ("Opus 5.5 · skill packs from MBP", Loops question) is up on Sofia (pids 40902/40905/40906) - not ours, not touched
+Result: screen locked -> GUI test not possible; nothing launched, no clicks, no temp files created on Sofia.
