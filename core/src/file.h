@@ -2,8 +2,8 @@
  * file.h: a whole clip = bpm.py analyze_full without the decoding.  Mono float32 at the clip's own
  * rate comes in; it is resampled to 44.1 kHz for the key and to 11.025 kHz for the tempo (each
  * straight from the original, as load_audio_essentia does), then key_reading, TempoCNN and the
- * decimal BPM run on the result.  The plug-in's AudioSuite pass and, later, the app's file drops
- * come here, so a clip gets one answer wherever it is analyzed.
+ * decimal BPM run on the result.  The plug-in's AudioSuite pass and the app's file drops come
+ * here, so a clip gets one answer wherever it is analyzed.
  */
 #ifndef BK_FILE_H
 #define BK_FILE_H

@@ -2,8 +2,8 @@
  * beatkey.h: the Beat Key analysis core, C API (bk_*).
  *
  * What the core is: key + BPM from mono audio, the same answers the Python analyzer (bpm.py) gives.
- * It knows no host types and has no UI.  The plug-in shims (AU, VST3, AAX) and, later, the app call
- * this header and nothing else.  C++17 inside; nothing C++ crosses this boundary and no call throws.
+ * It knows no host types and has no UI.  The plug-in shims (AU, VST3, AAX) and the app call this
+ * header and nothing else.  C++17 inside; nothing C++ crosses this boundary and no call throws.
  *
  * Three ways in:
  *   bk_analyze_buffer   a whole clip at once (AudioSuite, a dropped file): bpm.py's analyze_full.
@@ -43,7 +43,7 @@ enum {
     BK_ERR_INTERNAL = 4      /* an analysis step failed; the reason is in the log and in `err` */
 };
 
-/* The repo's VERSION, compiled in by core/build.sh ("0.1.77"). */
+/* The repo's VERSION file, compiled in by core/build.sh. */
 const char *bk_version(void);
 
 /* ---- bring-up ---- */
