@@ -67,6 +67,14 @@ final class FakeAX: AXNode {
     }
 }
 
+final class TypedKeysTests: XCTestCase {
+    func testTypingIgnoresAHeldModifier() {
+        let events = CGKeys.typing("140.5")
+        XCTAssertEqual(events.count, 10)
+        XCTAssertTrue(events.allSatisfy { $0.flags.intersection([.maskCommand, .maskControl, .maskAlternate, .maskShift]).isEmpty })
+    }
+}
+
 final class FakeKeys: AXKeys {
     var typed: [String] = []
     var keys: [CGKeyCode] = []

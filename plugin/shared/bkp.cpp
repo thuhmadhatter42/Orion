@@ -1014,4 +1014,16 @@ void bkp_clip_cancel(bkp_instance *p, const char *why) {
     clip_reset(p);
 }
 
+int bkp_clip_name_suffix(bkp_instance *p, char *buf, size_t cap) {
+    if (!buf || !cap) return -1;
+    buf[0] = 0;
+    char key[16] = {0};
+    double bpm = 0.0;
+    if (bkp_key_in_use(p, key, sizeof key) != 0 || bkp_bpm_in_use(p, &bpm) != 0) return -1;
+    const int n = snprintf(buf, cap, " (%.1f BPM %s)", bpm, key);
+    if (n > 0 && (size_t)n < cap) return 0;
+    buf[0] = 0;
+    return -1;
+}
+
 }  // extern "C"

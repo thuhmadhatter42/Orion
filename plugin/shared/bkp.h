@@ -129,6 +129,7 @@ void bkp_clip_progress(bkp_instance *p, uint64_t *have, uint64_t *want);
 int bkp_clip_end(bkp_instance *p, const char *how, bk_reading *out, char *err, size_t err_cap);
 /* Drops an unfinished clip (the host stopped the pass).  `why` goes to the log. */
 void bkp_clip_cancel(bkp_instance *p, const char *why);
+int bkp_clip_name_suffix(bkp_instance *p, char *buf, size_t cap);
 /* ---- the MIDI variant (plan step 15, §Q2 default: the key in use as notes) ----
  * A second plug-in type (Beat Key MIDI: AU aumf, VST3 with an event output, AAX with a MIDI output node)
  * that is the same instance plus this.  While a key is in use (bkp_key_in_use's rule, one owner), its

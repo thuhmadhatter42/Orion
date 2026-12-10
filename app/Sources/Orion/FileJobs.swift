@@ -24,11 +24,6 @@ enum FileTag {
         return pattern.firstMatch(in: stem, range: NSRange(stem.startIndex..., in: stem)) != nil
     }
 
-    static func untagged(_ stem: String) -> String {
-        guard let m = pattern.firstMatch(in: stem, range: NSRange(stem.startIndex..., in: stem)), let r = Range(m.range, in: stem) else { return stem }
-        return String(stem[..<r.lowerBound])
-    }
-
     enum Failure: Error, Equatable {
         /// No usable BPM or no key: refused, the file stays as it is.
         case refused(String)

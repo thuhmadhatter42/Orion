@@ -282,28 +282,6 @@ enum DAWSendController {
         }
     }
 
-    static func nameClips() {
-        guard DAWWatcher.shared.running.contains(.proTools) else {
-            AppLog.log("name clips: Pro Tools is not open")
-            alert("Pro Tools is not open", "Name Clips in Pro Tools renames the clips you have selected in Pro Tools.")
-            return
-        }
-        guard !busy else { AppLog.log("name clips: already working; ignored"); NSSound.beep(); return }
-        busy = true
-        let reader = FileReader(binDir: Runtime.appDefault().binDir)
-        queue.async {
-            let o = run(.proTools) { try ProToolsDriver().nameClips(read: { reader.read($0.standardizedFileURL) }).line }
-            DispatchQueue.main.async {
-                busy = false
-                if o.ok { alert("Name Clips in Pro Tools", o.message) }
-                else {
-                    AppLog.log("ERROR name clips failed: \(o.message)")
-                    alert("Could not name the clips", o.message)
-                }
-            }
-        }
-    }
-
     /// Runs one driver call; a SetupNeeded is shown (on main, waiting) and the call retried once.
     private static func run(_ d: DAW, _ body: () throws -> String) -> SendOutcome {
         for attempt in 0..<2 {
@@ -365,8 +343,6 @@ struct DAWSendMenuItems: View {
         Button(target.map { "Analyze Selection in \($0.name)" } ?? "Analyze Selection") { DAWSendController.analyzeSelection() }
             .quickKey("analyzeSelection")
             .disabled(engine.state.isBusy || !(target?.canAnalyzeSelection ?? false))
-        Button("Name Clips in Pro Tools") { DAWSendController.nameClips() }
-            .disabled(engine.state.isBusy || !watcher.running.contains(.proTools))
     }
 }
 

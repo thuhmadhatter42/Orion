@@ -15,7 +15,7 @@ import Foundation
 /// Whether YouTube login runs inside Beat Key (the app's login window). One state; the app's
 /// YouTubeLogin.inApp reads and writes this.
 enum FaceLogin {
-    static var inApp = true
+    static var inApp = false
 }
 
 /// What the doctor found, as the LCD shows it.

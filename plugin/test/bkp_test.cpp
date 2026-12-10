@@ -583,6 +583,10 @@ void test_clip() {
     CHECK(feed_clip(p, {l}, n) == (long)n, "mono clip not kept");
     bk_reading monor{}, lref{};
     CHECK(bkp_clip_end(p, "AudioSuite Analyze", &monor, err, sizeof err) == 0, "mono end refused: %s", err);
+    char suffix[64], expect[64];
+    snprintf(expect, sizeof expect, " (%.1f BPM %s)", monor.has_bpm_exact ? monor.bpm_exact : monor.bpm, monor.keys[0].name);
+    CHECK(bkp_clip_name_suffix(p, suffix, sizeof suffix) == 0 && !strcmp(suffix, expect), "clip name ending '%s', expected '%s'", suffix, expect);
+    CHECK(bkp_clip_name_suffix(p, suffix, 8) == -1 && !suffix[0], "a clip name ending with no room was cut short: '%s'", suffix);
     CHECK(bk_analyze_buffer(l.data(), n, rate, &lref, err, sizeof err) == BK_OK, "core refused L: %s", err);
     CHECK(same_reading(monor, lref), "a mono clip is not the core's reading of that channel");
 

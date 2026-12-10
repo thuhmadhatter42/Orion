@@ -179,16 +179,24 @@ enum KeyCode {
 
 struct CGKeys: AXKeys {
     func type(_ text: String, pid: pid_t) {
+        for (i, e) in CGKeys.typing(text).enumerated() {
+            e.postToPid(pid)
+            if i % 2 == 1 { usleep(8000) }
+        }
+    }
+
+    static func typing(_ text: String) -> [CGEvent] {
         let src = CGEventSource(stateID: .hidSystemState)
-        for ch in text.utf16 {
-            var c = ch
+        var events: [CGEvent] = []
+        for var ch in text.utf16 {
             for down in [true, false] {
                 guard let e = CGEvent(keyboardEventSource: src, virtualKey: 0, keyDown: down) else { continue }
-                e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &c)
-                e.postToPid(pid)
+                e.flags = []
+                e.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
+                events.append(e)
             }
-            usleep(8000)
         }
+        return events
     }
 
     func key(_ code: CGKeyCode, flags: CGEventFlags = [], pid: pid_t) {
@@ -207,6 +215,7 @@ struct CGKeys: AXKeys {
         for clicks in [1, 2] {
             for type in [CGEventType.leftMouseDown, .leftMouseUp] {
                 guard let e = CGEvent(mouseEventSource: src, mouseType: type, mouseCursorPosition: at, mouseButton: .left) else { continue }
+                e.flags = []
                 e.setIntegerValueField(.mouseEventClickState, value: Int64(clicks))
                 e.post(tap: .cghidEventTap)
             }

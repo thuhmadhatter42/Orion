@@ -184,8 +184,7 @@ final class PluginDownloadListener {
                 download(run, useLogin: true)
                 return
             }
-            let tell = (message.isEmpty ? "A YouTube login is needed." : message)
-                + " Sign in to YouTube in the Beat Key app, then press DOWNLOAD again."
+            let tell = "Beat Key can't download that video."
             fail(run, .download, log: "download needs a YouTube login (\(reason)\(stale ? ", the saved login is stale" : ""))", tell: tell)
         case .analyzed, .renamed, .renameSkipped, .renameFailed:
             break
