@@ -21,7 +21,7 @@ final class ColourShotsRenderTests: XCTestCase {
         let out = try SnapshotOutput.folder(for: self)
 
         let blue = Accent(64, 170, 255), pink = Accent(255, 64, 160), teal = Accent(64, 220, 200)
-        let violet = Accent(160, 120, 255), red = Accent(255, 80, 70), lime = Accent(120, 230, 90)
+        let violet = Accent(255, 140, 30), red = Accent(255, 80, 70), lime = Accent(120, 230, 90)
         let gold = Accent(255, 200, 40), white = Accent(240, 240, 235)
 
         func render<V: View>(_ v: V, _ accent: Accent) throws -> CGImage {
@@ -61,7 +61,7 @@ final class ColourShotsRenderTests: XCTestCase {
         try save(wheel, "beat-key-0187-c-advanced-wheel-teal")
 
         let match = try render(window(adv), violet)
-        try save(try crop(match, x: 1010, y: 735, w: 880, h: 570), "beat-key-0187-d-chords-match-to-violet")
+        try save(try crop(match, x: 1010, y: 735, w: 880, h: 570), "beat-key-0187-d-chords-match-to-orange")
 
         let link = try render(window(file), red)
         try save(try crop(link, x: 30, y: 1004, w: 964, h: 268), "beat-key-0187-e-link-field-red")
