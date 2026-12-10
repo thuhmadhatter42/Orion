@@ -61,6 +61,8 @@ struct FaceplateFace: View {
         let size = FaceplateFace.size(surface, advanced: state.advanced, transport: transport)
         HStack(alignment: .top, spacing: 0) {
             front.frame(width: FaceplateFace.frontWidth(surface))
+                .overlay(colorWheel, alignment: .bottomTrailing)
+                .zIndex(1)
             if state.advanced { more.frame(width: FaceplateFace.moreWidth(surface)) }
         }
         .frame(width: size.width, height: size.height, alignment: .topLeading)
@@ -141,6 +143,15 @@ struct FaceplateFace: View {
                 .fixedSize()
                 .helpOccluder()
                 .offset(y: -(Theme.H.lg + Theme.S.xs))
+        }
+    }
+
+    @ViewBuilder private var colorWheel: some View {
+        if let c = state.wheelColor {
+            ColorWheelPanel(picked: c, pick: actions.pickColor, dismiss: actions.color)
+                .helpOccluder()
+                .padding(.trailing, FaceplateFace.padding)
+                .padding(.bottom, FaceplateFace.padding + FaceNav.height + FaceplateFace.gap)
         }
     }
 

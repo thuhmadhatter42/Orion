@@ -62,28 +62,11 @@ final class FaceplateTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(TopKeys.groupGap, (TopKeys.rankGap + TopKeys.percentGap) * 2)
     }
 
-    func testTuningTrackCentreIsThePanelCentre() {
-        let strip = FaceplateFace.frontWidth(.app) - (FaceplateFace.padding + LCD.padding) * 2
-        let l = TuningMeterRow.layout(width: strip)
-        // the glass pads both sides alike, so the strip's centre is the panel's centre
-        XCTAssertEqual(FaceplateFace.padding + LCD.padding + l.trackCentre, FaceplateFace.frontWidth(.app) / 2)
-        XCTAssertEqual(l.trackCentre, strip / 2)
-        XCTAssertGreaterThanOrEqual(l.trackWidth, 160)
-        for w: CGFloat in [strip, 312, 344, 401] {                     // the pocket's strip too
-            let m = TuningMeterRow.layout(width: w)
-            XCTAssertEqual(m.trackCentre, w / 2, "width \(w)")
-            XCTAssertGreaterThanOrEqual(m.labelRight, TuningMeterRow.labelWidth)   // TUNING fits on the left
-            XCTAssertLessThanOrEqual(m.textX + TuningMeterRow.textWidth, w)       // the reading on the right
-            XCTAssertEqual(m.trackX - m.labelRight, TuningMeterRow.gap)
-            XCTAssertEqual(m.textX - (m.trackX + m.trackWidth), TuningMeterRow.gap)
-        }
-        // the reserved widths hold the widest reading and the label
+    func testTuningReadingFitsItsColumn() {
         let caption = NSFont(name: "HelveticaNeue-Medium", size: Theme.T.captionSize)!
         let reading = TuningMeter(cents: -49.96, reference: 445).text
         XCTAssertLessThanOrEqual((reading as NSString).size(withAttributes: [.font: caption]).width,
                                  TuningMeterRow.textWidth, reading)
-        XCTAssertLessThanOrEqual(("TUNING" as NSString).size(withAttributes: [.font: caption, .kern: Theme.T.captionTracking]).width,
-                                 TuningMeterRow.labelWidth)
     }
 
     func testLitNeedsALinkAndIdle() {

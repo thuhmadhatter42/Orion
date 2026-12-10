@@ -18,7 +18,6 @@ final class FaceModel: ObservableObject {
     @Published private(set) var reading = false
     /// The DOWNLOAD menu is open (Pro Tools: where the beat goes).
     @Published var downloadMenuOpen = false
-    /// The colour swatches are open (COLOR lights).
     @Published var colorOpen = false
     /// The clipboard holds a link (PASTE + DOWNLOAD lights).
     @Published private(set) var clipboardLink: String?
@@ -283,19 +282,17 @@ final class FaceSettings: ObservableObject {
     static let shared = FaceSettings(defaults: UserDefaults(suiteName: ProcessInfo.processInfo.environment["BKP_FACE_SUITE"] ?? suite))
     static let suite = "com.jshriver.orion.plugin"
     static let key = "accentColor"
-    /// The swatches (amber first). The app's colour wheel is an app window; a plug-in in someone
-    /// else's window gets a row of colours instead.
-    static let swatches: [Accent] = [.amber, Accent(255, 96, 64), Accent(255, 64, 160), Accent(160, 120, 255),
-                                     Accent(64, 170, 255), Accent(64, 220, 200), Accent(120, 230, 90), Accent(240, 240, 235)]
 
     private let defaults: UserDefaults?
     @Published private(set) var accent: Accent = .amber
+    private(set) var picked: Accent = .amber
 
     init(defaults: UserDefaults? = UserDefaults(suiteName: FaceSettings.suite)) {
         self.defaults = defaults
         if let raw = defaults?.object(forKey: FaceSettings.key) {
             if let a = raw as? [Double], a.count == 3, a.allSatisfy({ $0.isFinite }) {
-                accent = Accent(a[0], a[1], a[2]).readable().accent
+                picked = Accent(a[0], a[1], a[2])
+                accent = picked.readable().accent
             } else {
                 FaceLog.line(0, "face: stored \(FaceSettings.key) unreadable (\(raw)); amber")
             }
@@ -303,9 +300,11 @@ final class FaceSettings: ObservableObject {
         loadChoices()
     }
 
-    func set(_ a: Accent) {
+    func set(_ a: Accent, done: Bool = true) {
         let shown = a.readable().accent
-        accent = shown
+        picked = a
+        if accent != shown { accent = shown }
+        guard done else { return }
         if a == .amber { defaults?.removeObject(forKey: FaceSettings.key) }
         else { defaults?.set([a.r, a.g, a.b], forKey: FaceSettings.key) }
         FaceLog.line(0, "face: colour \(a.described)" + (shown != a ? " (shown as \(shown.described))" : ""))

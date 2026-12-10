@@ -96,6 +96,7 @@ enum PluginFace {
         p.harmony = settings.harmony
         p.help = settings.help
         p.colorOpen = m.colorOpen
+        p.wheelColor = m.colorOpen ? settings.picked : nil
         p.status = status(m)
         p.sessionTempo = s.hostTempo.map(PluginSend.bpmText)
         if m.downloadMenuOpen {
@@ -166,17 +167,15 @@ enum PluginFace {
         a.toggleHelp = { settings.help.toggle() }
         a.toggleAdvanced = { settings.advanced.toggle() }
         a.color = {
-            m.colorOpen = true
-            menu("COLOR", token: m.token, FaceSettings.swatches.map { c in
-                (c == .amber ? "Amber" : c.described, settings.accent == c.readable().accent, { settings.set(c) })
-            }, swatches: FaceSettings.swatches)
-            m.colorOpen = false
+            m.colorOpen.toggle()
+            FaceLog.line(m.token, "face: COLOR wheel \(m.colorOpen ? "open" : "closed"), \(settings.picked.described)")
         }
+        a.pickColor = { settings.set($0, done: $1) }
         a.report = { m.report() }
         return a
     }
 
-    static func menu(_ name: String, token: UInt64, _ items: [(String, Bool, () -> Void)], swatches: [Accent]? = nil) {
+    static func menu(_ name: String, token: UInt64, _ items: [(String, Bool, () -> Void)]) {
         guard !items.isEmpty else {
             FaceLog.line(token, "face: \(name) menu has nothing to list; beep")
             NSSound.beep(); return
@@ -188,12 +187,6 @@ enum PluginFace {
             mi.target = target
             mi.tag = i
             mi.state = it.1 ? .on : .off
-            if let sw = swatches, i < sw.count {
-                let img = NSImage(size: NSSize(width: 12, height: 12), flipped: false) { r in
-                    sw[i].nsColor.setFill(); NSBezierPath(ovalIn: r).fill(); return true
-                }
-                mi.image = img
-            }
             menu.addItem(mi)
         }
         let at = NSEvent.mouseLocation

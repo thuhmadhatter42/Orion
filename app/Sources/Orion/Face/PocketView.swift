@@ -30,6 +30,7 @@ struct PocketActions {
     var toggleHelp: () -> Void = {}
     var toggleAdvanced: () -> Void = {}
     var color: () -> Void = {}
+    var pickColor: (Accent, Bool) -> Void = { _, _ in }
     var report: () -> Void = {}
     var pinKey: (_ key: String, _ result: Result, _ source: ManualKeySource) -> Void = { _, _, _ in }
     var clearPin: (_ result: Result?, _ source: ManualKeySource) -> Void = { _, _ in }
@@ -353,36 +354,17 @@ struct TuningMeterRow: View {
     static let markerWidth: CGFloat = 4
     static let gap: CGFloat = Theme.S.m
     static let textWidth: CGFloat = 108
-    static let labelWidth: CGFloat = 44
-
-    struct Layout: Equatable {
-        let labelRight: CGFloat
-        let trackX: CGFloat
-        let trackWidth: CGFloat
-        let textX: CGFloat
-        var trackCentre: CGFloat { trackX + trackWidth / 2 }
-    }
-
-    static func layout(width: CGFloat) -> Layout {
-        let side = max(textWidth, labelWidth) + gap
-        let half = max(0, (width / 2 - side).rounded(.down))
-        let x = width / 2 - half
-        return Layout(labelRight: x - gap, trackX: x, trackWidth: half * 2, textX: x + half * 2 + gap)
-    }
+    static let trackWidth: CGFloat = 72
 
     var body: some View {
-        GeometryReader { g in
-            let l = TuningMeterRow.layout(width: g.size.width)
-            let h = TuningMeterRow.height
-            ZStack(alignment: .topLeading) {
-                Text("TUNING").captionStyle().foregroundColor(palette.a3).lineLimit(1).fixedSize()
-                    .frame(width: max(0, l.labelRight), height: h, alignment: .trailing)
-                track.frame(width: l.trackWidth, height: h).offset(x: l.trackX)
-                Text(meter?.text ?? "—").font(Theme.T.caption.monospacedDigit())
-                    .foregroundColor(meter == nil ? palette.a3 : palette.a2).lineLimit(1).fixedSize()
-                    .frame(height: h).offset(x: l.textX)
-            }
+        HStack(spacing: TuningMeterRow.gap) {
+            Text("TUNING").captionStyle().foregroundColor(palette.a3).lineLimit(1).fixedSize()
+            track.frame(width: TuningMeterRow.trackWidth, height: TuningMeterRow.height)
+            Text(meter?.text ?? "—").font(Theme.T.caption.monospacedDigit())
+                .foregroundColor(meter == nil ? palette.a3 : palette.a2).lineLimit(1).fixedSize()
+                .frame(width: TuningMeterRow.textWidth, alignment: .trailing)
         }
+        .frame(maxWidth: .infinity, alignment: .trailing)
         .frame(height: TuningMeterRow.height)
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text(meter?.spoken ?? "Tuning: no reading"))
