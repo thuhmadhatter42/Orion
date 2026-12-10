@@ -117,10 +117,7 @@ final class HelpPagesTests: XCTestCase {
         let version = try String(contentsOf: app.deletingLastPathComponent().appendingPathComponent("VERSION"), encoding: .utf8)
             .trimmingCharacters(in: .whitespacesAndNewlines)
         let first = try XCTUnwrap(text.range(of: "<h2>")).upperBound
-        var next = version.split(separator: ".").compactMap { Int($0) }
-        next[next.count - 1] += 1
-        let allowed = [version, next.map(String.init).joined(separator: ".")]
-        XCTAssertTrue(allowed.contains { text[first...].hasPrefix("\($0)</h2>") }, "the first What's New section is not \(allowed)")
+        XCTAssertTrue(text[first...].hasPrefix("\(version)</h2>"), "the first What's New section is not \(version)")
     }
 
     /// Licenses.txt is generated from THIRD-PARTY-LICENSES.md + LICENSE: both are in it.
