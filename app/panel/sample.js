@@ -29,3 +29,40 @@ body { padding-top: 52px; place-items: center; } .places { position: fixed; top:
 $(".places").addEventListener("click", (e) => e.target.dataset.place && show(e.target.dataset.place));
 addEventListener("resize", fit);
 show(places[location.hash.slice(1)] ? location.hash.slice(1) : "bar");
+
+document.body.insertAdjacentHTML("beforeend", `<div class="colors" hidden><header><i></i>Colors</header><div class="ball"><b></b></div><input type="range" min="0" max="100" value="100"><button>Reset to Amber</button></div><style>
+.colors { position: fixed; z-index: 8; width: 230px; padding: 0 15px 14px; border-radius: 10px; background: #2b2b2d; box-shadow: 0 12px 40px #000a, 0 0 0 1px #000, inset 0 0 0 1px #ffffff20; display: grid; justify-items: center; gap: 13px; }
+.colors header { position: static; width: 100%; height: 30px; margin: 0; display: flex; align-items: center; justify-content: center; font-size: 12px; font-weight: 600; cursor: move; } .colors header i { position: absolute; left: 11px; width: 12px; height: 12px; border-radius: 6px; background: #ff5f57; cursor: default; }
+.ball { position: relative; width: 190px; height: 190px; border-radius: 50%; background: radial-gradient(closest-side, #fff, transparent), conic-gradient(from 90deg, #f00, #f0f, #00f, #0ff, #0f0, #ff0, #f00); touch-action: none; }
+.ball b { position: absolute; width: 14px; height: 14px; margin: -7px; border-radius: 50%; border: 2px solid #fff; box-shadow: 0 0 0 1px #0008; pointer-events: none; }
+.colors input { width: 100%; height: 14px; border-radius: 7px; appearance: none; background: linear-gradient(90deg, #000, var(--pure)); } .colors input::-webkit-slider-thumb { appearance: none; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px #000a; }
+.colors button { height: 26px; padding: 0 14px; border-radius: 6px; background: #4a4a4d; font-size: 12px; }</style>`);
+const colors = $(".colors"), ball = $(".ball"), light = $(".colors input"), amber = { hue: 39, sat: 0.875, val: 1 };
+let picked = { ...amber };
+const rgb = ({ hue, sat, val }) => { const f = (n) => { const k = (n + hue / 60) % 6; return Math.round(255 * (val - val * sat * Math.max(0, Math.min(k, 4 - k, 1)))); }; return `rgb(${f(5)} ${f(3)} ${f(1)})`; };
+const paint = (change) => {
+  Object.assign(picked, change);
+  const a = (picked.hue * Math.PI) / 180;
+  ball.firstChild.style.cssText = `left:${95 + 95 * picked.sat * Math.cos(a)}px;top:${95 - 95 * picked.sat * Math.sin(a)}px;background:${rgb(picked)}`;
+  ball.style.filter = `brightness(${0.35 + 0.65 * picked.val})`;
+  light.value = picked.val * 100;
+  light.style.setProperty("--pure", rgb({ ...picked, val: 1 }));
+  document.documentElement.style.setProperty("--amber", rgb(picked));
+};
+const aim = (e) => {
+  const r = ball.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * 2 - 1, y = 1 - (e.clientY - r.top) / r.height * 2;
+  paint({ hue: ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360, sat: Math.min(1, Math.hypot(x, y)) });
+};
+ball.addEventListener("pointerdown", (e) => { ball.setPointerCapture(e.pointerId); aim(e); });
+ball.addEventListener("pointermove", (e) => e.buttons && aim(e));
+light.addEventListener("input", () => paint({ val: light.value / 100 }));
+$(".colors button").addEventListener("click", () => paint(amber));
+$(".colors header i").addEventListener("click", () => { colors.hidden = true; });
+$(".colors header").addEventListener("pointermove", (e) => { if (e.buttons) { e.currentTarget.setPointerCapture(e.pointerId); colors.style.left = `${colors.offsetLeft + e.movementX}px`; colors.style.top = `${colors.offsetTop + e.movementY}px`; } });
+$("[data-act=color]").addEventListener("click", () => {
+  colors.hidden = !colors.hidden;
+  const p = $(".panel").getBoundingClientRect();
+  colors.style.left = `${Math.min(p.right + 16, innerWidth - 240)}px`;
+  colors.style.top = `${Math.max(60, innerHeight - 370)}px`;
+  paint({});
+});

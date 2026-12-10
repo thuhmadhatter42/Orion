@@ -62,4 +62,3 @@ document.addEventListener("click", (e) => {
   if (b) Panel.send(b.dataset.act, e.target.textContent.trim());
 });
 document.addEventListener("mousemove", hover);
-$("nav input").addEventListener("input", (e) => document.documentElement.style.setProperty("--amber", e.target.value));

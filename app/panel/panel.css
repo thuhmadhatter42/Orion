@@ -68,7 +68,7 @@ nav svg { width: 7px; margin-left: 4px; vertical-align: 1px; color: var(--amber-
 .help { width: 18px; height: 18px; border-radius: 9px; box-shadow: inset 0 0 0 1px #55555a; font-size: 11px; font-weight: 700; color: var(--grey); } .help:hover, .help.on { color: var(--amber); box-shadow: inset 0 0 0 1px var(--amber); }
 .link { cursor: text; padding: 0 9px; gap: 4px; } .tops .label { display: block; line-height: 14px; } .link input { flex: 1; min-width: 0; border: 0; background: none; font: inherit; color: inherit; outline: 0; } .link input::placeholder { color: #77777a; } .format { display: flex; align-items: center; gap: 4px; font-size: 10px; font-weight: 700; letter-spacing: .5px; color: var(--amber-dim); } .format svg { width: 7px; }
 .live { display: none; grid-template-columns: 1fr 34px; gap: var(--gap); width: 112px; margin-top: var(--gap); } .listening .live { display: grid; } .live .on { color: var(--amber); }
-nav button { position: relative; } .swatch { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--amber); } nav input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+nav button { position: relative; } .swatch { display: inline-block; width: 8px; height: 8px; margin-right: 5px; border-radius: 2px; background: var(--amber); }
 [hidden] { display: none !important; }
 .stage { width: max-content; } .hostbar { display: none; }
 .file { display: flex; justify-content: space-between; } .file button { font-size: 10px; font-weight: 700; letter-spacing: .5px; color: var(--amber-dim); }
