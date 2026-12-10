@@ -14,6 +14,8 @@
 
 namespace {
 
+constexpr const char* kRun = "AudioSuite Analyze";
+
 class BeatKeyAaxHostProcessor final : public AAX_CHostProcessor {
 public:
 	static AAX_CHostProcessor* AAX_CALLBACK Create()
@@ -27,7 +29,7 @@ public:
 
 	AAX_Result PreAnalyze(int32_t inAudioInCount, int32_t iWindowSize) override
 	{
-		begin("AudioSuite Analyze", inAudioInCount, iWindowSize);
+		begin(inAudioInCount, iWindowSize);
 		return AAX_SUCCESS;
 	}
 
@@ -48,7 +50,7 @@ public:
 		mRenderFrames = 0;
 		mRenderIn = inAudioInCount;
 		mRenderOut = iAudioOutCount;
-		begin("AudioSuite Render", inAudioInCount, iWindowSize);
+		(void)iWindowSize;
 		return AAX_SUCCESS;
 	}
 
@@ -58,7 +60,6 @@ public:
 		if (!ioWindowSize || *ioWindowSize <= 0 || !inAudioOuts) {
 			return AAX_SUCCESS;
 		}
-		feed(inAudioIns, inAudioInCount, ioWindowSize);
 		const size_t bytes = static_cast<size_t>(*ioWindowSize) * sizeof(float);
 		for (int32_t c = 0; c < inAudioOutCount; c++) {
 			if (!inAudioOuts[c]) {
@@ -78,8 +79,8 @@ public:
 
 	AAX_Result PostRender() override
 	{
-		end();
-		bkp_log(mInst, "AudioSuite Render: %d in / %d out, %lld frames passed through unchanged (Beat Key changes no audio)",
+		mSuffix[0] = 0;
+		bkp_log(mInst ? mInst : instance(), "AudioSuite Render: %d in / %d out, %lld frames passed through unchanged (Beat Key changes no audio)",
 			static_cast<int>(mRenderIn), static_cast<int>(mRenderOut), static_cast<long long>(mRenderFrames));
 		return AAX_SUCCESS;
 	}
@@ -97,9 +98,8 @@ public:
 	}
 
 private:
-	void begin(const char* run, int32_t channels, int32_t window)
+	void begin(int32_t channels, int32_t window)
 	{
-		mRun = run;
 		mOpen = false;
 		mSuffix[0] = 0;
 		mInst = instance();
@@ -115,7 +115,7 @@ private:
 		const int64_t range = GetInputRange();
 		char err[256] = {0};
 		if (bkp_clip_begin(mInst, rate, range > 0 ? static_cast<uint64_t>(range) : 0, err, sizeof err) != 0) {
-			bkp_log(mInst, "%s REFUSED before it began: %s (AAX rate error %d, %d ch, window %d)", mRun, err, static_cast<int>(r),
+			bkp_log(mInst, "%s REFUSED before it began: %s (AAX rate error %d, %d ch, window %d)", kRun, err, static_cast<int>(r),
 				static_cast<int>(channels), static_cast<int>(window));
 			return;
 		}
@@ -158,8 +158,8 @@ private:
 		mOpen = false;
 		bk_reading r;
 		char err[256] = {0};
-		if (bkp_clip_end(mInst, mRun, &r, err, sizeof err) == 0 && bkp_clip_name_suffix(mInst, mSuffix, sizeof mSuffix) != 0) {
-			bkp_log(mInst, "%s: no BPM or key to put in the clip name", mRun);
+		if (bkp_clip_end(mInst, kRun, &r, err, sizeof err) == 0 && bkp_clip_name_suffix(mInst, mSuffix, sizeof mSuffix) != 0) {
+			bkp_log(mInst, "%s: no BPM or key to put in the clip name", kRun);
 		}
 	}
 
@@ -170,14 +170,13 @@ private:
 		AAX_IEffectParameters* const params = GetEffectParameters();
 		const AAX_Result r = params ? params->GetCustomData(kBeatKeyAaxInstanceBlock, sizeof inst, &inst, &wrote) : AAX_ERROR_NULL_OBJECT;
 		if (r != AAX_SUCCESS || wrote != sizeof inst || !inst) {
-			bk_log("plugin", "%s: no instance from the data model (AAX error %d, %u bytes); nothing is read", mRun, static_cast<int>(r),
+			bk_log("plugin", "%s: no instance from the data model (AAX error %d, %u bytes); nothing is read", kRun, static_cast<int>(r),
 				static_cast<unsigned>(wrote));
 			return nullptr;
 		}
 		return inst;
 	}
 
-	const char* mRun = "AudioSuite";
 	bkp_instance* mInst = nullptr;
 	char mSuffix[64] = {0};
 	bool mOpen = false;
@@ -223,7 +222,6 @@ AAX_Result BeatKeyAax_DescribeAudioSuite(AAX_ICollection* collection)
 	st.check(pm->AddProperty(AAX_eProperty_NumberOfInputs, AAX_eMaxAudioSuiteTracks), "NumberOfInputs");
 	st.check(pm->AddProperty(AAX_eProperty_NumberOfOutputs, AAX_eMaxAudioSuiteTracks), "NumberOfOutputs");
 	st.check(pm->AddProperty(AAX_eProperty_OptionalAnalysis, 1), "OptionalAnalysis");
-	st.check(pm->AddProperty(AAX_eProperty_DisablePreview, 1), "DisablePreview");
 	st.check(pm->AddProperty(AAX_eProperty_RequiresChunkCallsOnMainThread, 1), "RequiresChunkCallsOnMainThread");
 	st.check(d->AddName("Beat Key"), "AddName");
 	st.check(d->AddName("BeatKey"), "AddName");
