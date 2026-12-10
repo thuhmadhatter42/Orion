@@ -126,6 +126,10 @@ enum ChordClip {
         FileManager.default.temporaryDirectory.appendingPathComponent("Beat Key Chords", isDirectory: true)
     }
 
+    static func owns(_ url: URL) -> Bool {
+        url.deletingLastPathComponent().resolvingSymlinksInPath().path == directory.resolvingSymlinksInPath().path
+    }
+
     /// Writes the clip for a drag (or, with bpm nil, for the copy); nil (and a log line) when it
     /// could not be written.
     static func write(_ chord: Chord, voicing: Voicing, bars: Int, bpm: Double?, key: String?,

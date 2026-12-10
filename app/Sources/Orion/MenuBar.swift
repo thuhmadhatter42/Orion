@@ -46,7 +46,7 @@ struct MenuBarReadout: Equatable {
         case .working(let s):
             return MenuBarReadout(text: nil, lamp: .listening, detail: Faceplate.stageText(s).capitalized)
         default:
-            return .idle
+            return Result.keyOnly(choice).map { of($0, factor: factor, choice: choice) } ?? .idle
         }
     }
 
@@ -59,8 +59,9 @@ struct MenuBarReadout: Equatable {
         case .failed:
             return MenuBarReadout(text: nil, lamp: nil, detail: "Listening stopped")
         case .listening:
+            if let r = Result.keyOnly(choice) { return of(r, factor: factor, choice: choice) }
             return MenuBarReadout(text: nil, lamp: .listening, detail: "Listening · \(source)")
-        case .reading(let r):
+        case .reading(let r), .held(let r):
             let m = of(r, factor: factor, lamp: live.lamp, status: live.status(source: source), held: held,
                        choice: choice)
             // No key in the menu bar until Beat Key is sure (green): an unsure guess is not a key.
@@ -552,7 +553,7 @@ extension PocketState {
                                       factor: model.tempoFactor, lastAction: model.lastAction, note: engine.note,
                                       reference: tuning.reference,
                                       onCycleTempo: { [model] in model.tempoFactor = model.tempoFactor.next },
-                                      held: live.isHeld, liveNotice: live.notice)
+                                      held: live.isHeld, liveNotice: live.isHeld ? live.heldNote : live.notice)
         s.listening = live.state.isActive
         s.source = live.state.isActive ? live.sourceName : extras.sourceName
         s.level = live.level

@@ -680,7 +680,7 @@ struct KeyStrip: View {
             HStack(spacing: Theme.S.m) {
                 Rectangle().fill(palette.a4).frame(height: 1)
                 if let manual = onManual {
-                    ManualKeyMenu(enabled: state.result != nil, action: manual).helpTip(HelpText.manual)
+                    ManualKeyMenu(enabled: true, action: manual).helpTip(HelpText.manual)
                 }
             }
             .frame(height: KeyStrip.ruleRowHeight)

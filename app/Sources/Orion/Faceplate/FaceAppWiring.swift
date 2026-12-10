@@ -38,7 +38,8 @@ extension SpellingSettings {
         } else {
             slot = result.keys.prefix(3).firstIndex { KeyNames.parse($0.0).map { $0.pitchClass == k.pitchClass && $0.minor == k.minor } ?? false }
         }
-        manualKey = KeyChoice(file: result.file, name: result.name, pitchClass: k.pitchClass, minor: k.minor, slot: slot)
+        let home = result.isLive ? Result.blank : result
+        manualKey = KeyChoice(file: home.file, name: home.name, pitchClass: k.pitchClass, minor: k.minor, slot: slot)
         AppLog.log("manual key selection set: \(KeyChoice.keyName(k.pitchClass, minor: k.minor)) from \(source.rawValue)"
                    + (slot.map { " · pinned in slot \($0 + 1)" } ?? " · not in the detector's top 3, no slot (dial and wheel show it)")
                    + (was.map { " (was \($0))" } ?? ""))
@@ -129,8 +130,10 @@ extension PocketState {
     /// passed in by a caller that holds the new value before the property has changed.
     static func shownReading(_ state: ViewState, live: LiveState, page: Pager,
                              choice: KeyChoice? = SpellingSettings.shared.manualKey) -> (result: Result, source: ShownSource)? {
-        if live.isActive, let r = live.result { return (r.respelled(choice: choice), .listen) }
-        return state.fileReading(page: page.index).map { ($0.result.respelled(choice: choice), .file) }
+        if let r = live.result { return (r.respelled(choice: choice), .listen) }
+        if live.isActive, let r = Result.keyOnly(choice) { return (r, .listen) }
+        if let f = state.fileReading(page: page.index) { return (f.result.respelled(choice: choice), .file) }
+        return Result.keyOnly(choice).map { ($0, .listen) }
     }
 
     static func shown(_ state: ViewState, live: LiveState, page: Pager) -> Result? {

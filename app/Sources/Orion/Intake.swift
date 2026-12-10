@@ -62,7 +62,15 @@ enum Intake {
                 else { AppLog.log("ERROR intake via \(via): one dropped item could not be read\(error.map { " (\($0))" } ?? "")") }
             }
         }
-        group.notify(queue: .main) { receive(urls.keys.sorted().compactMap { urls[$0] }, via: via) }
+        group.notify(queue: .main) {
+            let dropped = urls.keys.sorted().compactMap { urls[$0] }
+            let files = dropped.filter { !ChordClip.owns($0) }
+            guard !files.isEmpty else {
+                AppLog.log("intake via \(via): \(dropped.count) of Beat Key's own chord clips dropped back on Beat Key, ignored")
+                return
+            }
+            receive(files, via: via)
+        }
         return true
     }
 

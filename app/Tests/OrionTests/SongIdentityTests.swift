@@ -132,7 +132,7 @@ final class SongIdentityTests: XCTestCase {
         XCTAssertEqual(c.songChange.from, from)
         XCTAssertNotEqual(c.songChange.to, from)
         lines.removeAll()
-        m.songChanged(c.songChange, choice: s.manualKey)
+        m.songChanged(c.songChange)
         XCTAssertEqual(lines.count, 1)
         let line = try XCTUnwrap(lines.first)
         XCTAssertTrue(line.contains("(audio boundary)"), line)
@@ -140,7 +140,7 @@ final class SongIdentityTests: XCTestCase {
         XCTAssertTrue(line.contains("tempo factor ×2 back to x1"), line)
         c.stop(reason: "user stop")
         lines.removeAll()
-        m.songChanged(c.songChange, choice: s.manualKey)               // song B ends: nothing set in it
+        m.songChanged(c.songChange)               // song B ends: nothing set in it
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("-> off (user stop)"), lines[0])
         XCTAssertFalse(lines[0].contains("manual key") || lines[0].contains("back to"), lines[0])

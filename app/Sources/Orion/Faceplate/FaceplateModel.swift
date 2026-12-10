@@ -34,14 +34,9 @@ final class FaceplateModel: ObservableObject {
         songWatch = live.$songChange.dropFirst().sink { [weak self] c in self?.songChanged(c) }
     }
 
-    /// One log line per song change: what changed it, and what it reset. A key picked for the
-    /// song that ended no longer applies (KeyChoice.matches: it holds that song's identity).
-    func songChanged(_ c: LiveSongChange, choice: KeyChoice? = SpellingSettings.shared.manualKey) {
+    func songChanged(_ c: LiveSongChange) {
         func name(_ u: URL?) -> String { u.map { $0.lastPathComponent } ?? "off" }
         var line = "listen: song \(name(c.from)) -> \(name(c.to)) (\(c.why))"
-        if let k = choice, let from = c.from, k.file == from {
-            line += " · manual key \(KeyChoice.keyName(k.pitchClass, minor: k.minor)) no longer applies (it was picked for the song that ended)"
-        }
         if tempoFactor != .one {
             line += " · tempo factor \(tempoFactor.label ?? "") back to x1"
             tempoFactor = .one

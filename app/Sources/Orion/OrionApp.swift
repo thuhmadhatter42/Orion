@@ -324,9 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 }
 
-/// The window tweaks SwiftUI on macOS 11 cannot express: fixed size, dragged by its plate,
-/// dark title area, no tabs.
-private struct WindowConfigurator: NSViewRepresentable {
+struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView {
         let v = NSView()
         DispatchQueue.main.async {
@@ -335,7 +333,7 @@ private struct WindowConfigurator: NSViewRepresentable {
             w.styleMask.insert(.fullSizeContentView)
             w.titlebarAppearsTransparent = true
             w.titleVisibility = .hidden
-            w.isMovableByWindowBackground = true
+            w.isMovableByWindowBackground = false
             w.backgroundColor = NSColor(srgbRed: 8 / 255, green: 8 / 255, blue: 10 / 255, alpha: 1)
             w.appearance = NSAppearance(named: .darkAqua)
             w.tabbingMode = .disallowed

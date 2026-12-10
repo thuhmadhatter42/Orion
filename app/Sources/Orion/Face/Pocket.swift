@@ -97,9 +97,8 @@ struct PocketState {
         !busy && !needsLogin && clipboardLink != nil && url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
     /// A reading with a tempo or a key: the send / export caps light.
-    /// Hold has a reading to freeze (or is on and can be released).
-    var canHold: Bool { listening && (held || result != nil) }
-    var canSend: Bool { result.map { $0.bpm != nil || !$0.keys.isEmpty } ?? false }
+    var canHold: Bool { held || (listening && result != nil) }
+    var canSend: Bool { result.map { $0.bpm != nil || $0.keyInUse != nil } ?? false }
     var canAutoTune: Bool { result?.keyInUse.flatMap { KeyNames.parse($0.name) } != nil }
 
     /// The lamp beside the hero key: Listen's own choice, else the key's confidence.

@@ -1,3 +1,4 @@
+import SwiftUI
 import XCTest
 @testable import Orion
 
@@ -233,6 +234,35 @@ final class DropQueueTests: XCTestCase {
         AppLog.sink = { lines.append($0) }
         Intake.handler = { _ in false }
         XCTAssertTrue(lines.contains { $0.contains("ERROR") && $0.contains("held") && $0.contains("1 file") }, lines.joined(separator: "\n"))
+    }
+
+    func testABeatKeyChordDroppedBackOnBeatKeyIsIgnored() throws {
+        defer { Intake.handler = nil; AppLog.sink = nil }
+        let chord = try XCTUnwrap(Harmony.diatonic("Cm", quality: .triad).first)
+        let clip = try XCTUnwrap(ChordClip.write(chord, voicing: .root, bars: 1, bpm: 140, key: "Cm"))
+        defer { try? FileManager.default.removeItem(at: clip) }
+        var got = 0
+        Intake.handler = { _ in got += 1; return true }
+        var lines: [String] = []
+        AppLog.sink = { lines.append($0) }
+        _ = Intake.drop([NSItemProvider(object: clip as NSURL)], via: "window")
+        let deadline = Date().addingTimeInterval(5)
+        while !lines.contains(where: { $0.contains("ignored") }) && Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.01))
+        }
+        XCTAssertTrue(lines.contains { $0.contains("own chord clips dropped back on Beat Key, ignored") }, "\(lines)")
+        XCTAssertEqual(got, 0)
+    }
+
+    func testTheWindowMovesOnlyByItsTopBar() throws {
+        let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                         styleMask: [.titled], backing: .buffered, defer: true)
+        w.isMovableByWindowBackground = true
+        w.contentView = NSHostingView(rootView: Color.clear.background(WindowConfigurator()))
+        let deadline = Date().addingTimeInterval(3)
+        while w.isMovableByWindowBackground && Date() < deadline { RunLoop.main.run(until: Date().addingTimeInterval(0.01)) }
+        XCTAssertFalse(w.isMovableByWindowBackground)
+        XCTAssertTrue(w.isMovable)
     }
 
     /// The only `onDrop(of:` in the app is Intake's one modifier; every surface calls that.

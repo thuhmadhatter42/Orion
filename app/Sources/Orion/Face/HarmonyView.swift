@@ -54,10 +54,10 @@ struct HarmonyPanel: View {
 
     /// The wheel: a click sets Manual Key Selection; a click on the white (manual) section clears it.
     static func wheel(_ state: PocketState, actions: PocketActions) -> KeyWheel {
-        let r = state.result
-        return KeyWheel(keys: r?.keys ?? [], manual: state.manualKey,
-                        onChoose: r.map { r in { k in actions.pinKey(k, r, .wheel) } },
-                        onClear: r.map { r in { actions.clearPin(r, .wheelReset) } })
+        let r = state.result ?? .blank
+        return KeyWheel(keys: r.keys, manual: state.manualKey,
+                        onChoose: { k in actions.pinKey(k, r, .wheel) },
+                        onClear: { actions.clearPin(r, .wheelReset) })
     }
 
     private var wheelAndNotes: some View {
@@ -111,7 +111,7 @@ struct HarmonyPanel: View {
             // a new key crossfades the whole grid in place (Motion.swap)
             Crossfade(key ?? "", alignment: .top) { _ in
                 if diatonic.isEmpty {
-                    Text("No key yet").font(Theme.T.caption).foregroundColor(palette.a3)
+                    Text("Click a key on the wheel, or listen to a song").font(Theme.T.caption).foregroundColor(palette.a3)
                         .frame(maxWidth: .infinity, minHeight: ChordFace.height * 2 + 28)
                 } else {
                     ChordGrid(diatonic: diatonic, borrowed: borrowed) { c, tonic in

@@ -41,7 +41,7 @@ enum PluginFace {
     /// The instance's reading as the face's Result: the detector's top 3 in Auto-Tune's spelling, the
     /// BPM before the ×2 / ÷2 (the face applies the factor, as the app does), tuning, notes heard, pin.
     static func result(_ s: FaceState) -> Result? {
-        guard s.alive, s.hasReading else { return nil }
+        guard s.alive, s.hasReading || s.pin != nil else { return nil }
         let keys = s.top.map { (KeyChoice.autoTuneName($0.name), $0.percent) }
         let raw = s.bpm.map { $0 / s.factor.multiplier }
         let file = songFile(s.song)

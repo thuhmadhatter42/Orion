@@ -225,7 +225,7 @@ enum DAWSendController {
                     PermissionGuide.shared.need(.accessibility, why: "Send to DAW")
                     return
                 }
-                let title = outcomes.count == 1 ? (outcomes[0].ok ? "Sent to \(outcomes[0].daw.name)" : "\(outcomes[0].daw.name) did not take it")
+                let title = outcomes.count == 1 ? (outcomes[0].ok ? (outcomes[0].message.contains("Could not set ") ? "\(outcomes[0].daw.name) took only part of it" : "Sent to \(outcomes[0].daw.name)") : "\(outcomes[0].daw.name) did not take it")
                                                 : "Sent to \(outcomes.filter(\.ok).count) of \(outcomes.count) DAWs"
                 let body = outcomes.count == 1 ? outcomes[0].message
                     : outcomes.map { "\($0.ok ? "✓" : "✗") \($0.daw.name): \($0.message)" }.joined(separator: "\n\n")

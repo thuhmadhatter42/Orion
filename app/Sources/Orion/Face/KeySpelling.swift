@@ -29,8 +29,7 @@ struct KeyChoice: Equatable {
     /// All 24 keys in that spelling: the 12 majors from C, then the 12 minors from C.
     static let allKeys: [String] = KeyNames.all
 
-    /// This choice belongs to reading `r` (same file and name).
-    func matches(_ r: Result) -> Bool { file == r.file && name == r.name }
+    func matches(_ r: Result) -> Bool { file == Result.liveFile ? r.isLive : file == r.file && name == r.name }
 
     /// This choice is key `name` (any spelling).
     func isKey(_ name: String) -> Bool {
@@ -39,6 +38,16 @@ struct KeyChoice: Equatable {
 }
 
 extension Result {
+    static let liveFile = URL(fileURLWithPath: "/live")
+    static let blank = Result(file: liveFile, name: "LIVE", bpm: nil, keys: [])
+
+    var isLive: Bool { file == Result.liveFile || file.path.hasPrefix("/live-song-") }
+
+    static func keyOnly(_ choice: KeyChoice?) -> Result? {
+        guard let c = choice, c.matches(blank) else { return nil }
+        return blank.respelled(choice: c)
+    }
+
     /// The reading as shown: every key name as Auto-Tune's Key menu spells it (J 2026-11-09), so
     /// readings saved before that rule match too, and the user's pick (if any) attached as `pin`.
     /// The detector's order and % are never touched: a pick PINS, it never moves up the list or

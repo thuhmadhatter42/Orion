@@ -435,24 +435,17 @@ final class AXRunner {
             note("picked \(item.title ?? options[0]) in \(s)")
         case .typeInto(let m, let text, let kind):
             guard let n = wait({ locate { AXFind.first(m, in: $0) } }) else { throw AXFailure("no \(s)") }
-            if n.isValueSettable, n.setValue(text) {
-                note("set \(s) = \(text)")
-            } else {
-                guard let f = n.frame, f.width > 0 else { throw AXFailure("\(s) has no frame") }
-                keys.doubleClick(CGPoint(x: f.midX, y: f.midY))
-                // Edit mode, the same rule as fill's focus check and the Pro Tools checkbox read-back: the
-                // double-click must have opened the display for typing (a text field has focus), or nothing is
-                // typed. Never keys into whatever else holds focus.
-                guard let editor = wait({ app.focusedElement.flatMap { AXRunner.takesTyping($0) ? $0 : nil } }) else {
-                    throw AXFailure("\(s) did not open for typing after the double-click (focus: \(app.focusedElement?.role ?? "none")); nothing typed",
-                                    wrongState: true)
-                }
-                note("\(s) open for typing (\(editor.role ?? "?"))")
-                keys.key(KeyCode.a, flags: .maskCommand, pid: pid)
-                keys.type(text, pid: pid)
-                keys.key(KeyCode.return, flags: [], pid: pid)
-                note("typed \(text) into \(s)")
+            guard let f = n.frame, f.width > 0 else { throw AXFailure("\(s) has no frame") }
+            keys.doubleClick(CGPoint(x: f.midX, y: f.midY))
+            guard let editor = wait({ app.focusedElement.flatMap { AXRunner.takesTyping($0) || $0.frame == f ? $0 : nil } }) else {
+                throw AXFailure("\(s) did not open for typing after the double-click (focus: \(app.focusedElement?.role ?? "none")); nothing typed",
+                                wrongState: true)
             }
+            note("\(s) open for typing (\(editor.role ?? "?"))")
+            if AXRunner.takesTyping(editor) { keys.key(KeyCode.a, flags: .maskCommand, pid: pid) }
+            keys.type(text, pid: pid)
+            keys.key(KeyCode.return, flags: [], pid: pid)
+            note("typed \(text) into \(s)")
             // the display itself is the proof: read back until it shows the value, or say what it shows
             _ = wait({ kind.refusal(n.valueText, typed: text) == nil ? true : nil })
             let got = n.valueText

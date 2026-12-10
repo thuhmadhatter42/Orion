@@ -7,7 +7,7 @@ import Foundation
 enum ManualMenu {
     /// The reading as the analyzer gave it (no choice, no respelling).
     static func raw(_ state: ViewState, live: LiveState, page: Pager) -> Result? {
-        if live.isActive { return live.result }
+        if live.isActive || live.result != nil { return live.result }
         switch state {
         case .done(let r): return r
         case .analyzed(let rs) where !rs.isEmpty: return rs[min(max(page.index, 0), rs.count - 1)]
@@ -17,9 +17,7 @@ enum ManualMenu {
 
     /// The MANUAL menu's pick: pins the key (setManualKey logs the set / clear).
     static func pin(_ key: String, engine: Engine, live: LiveController, model: FaceplateModel) {
-        guard let r = raw(engine.state, live: live.state, page: model.pager) else {
-            AppLog.log("manual menu: no reading on show"); NSSound.beep(); return
-        }
+        let r = raw(engine.state, live: live.state, page: model.pager) ?? .blank
         SpellingSettings.shared.setManualKey(key, of: r, from: .dropdown)
     }
 }

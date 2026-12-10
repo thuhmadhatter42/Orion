@@ -36,7 +36,7 @@ struct FaceplateView: View {
         .acceptsFileDrops(via: "window", isTargeted: dropBinding)
         .onReceive(engine.$state) { s in
             // a download, an analysis, Run Doctor or a recent reading takes the LCD back from Listen
-            if s != .idle && live.state != .off { live.stop(reason: "the LCD went to \(LiveController.engineLabel(s))") }
+            if s != .idle && live.state != .off { live.giveWay(to: LiveController.engineLabel(s)) }
             switch s {
             case .done: model.url = ""; model.tempoFactor = .one
             case .analyzed(let rs): model.pager.reset(count: rs.count); model.picked = []; model.tempoFactor = .one
@@ -49,7 +49,14 @@ struct FaceplateView: View {
             let t = u.trimmingCharacters(in: .whitespacesAndNewlines)
             if case .needsLogin(let p) = engine.state, t != p.url { engine.clearLogin() }
         }
-        .onReceive(model.$pager) { _ in model.tempoFactor = .one }   // each file reads at x1
+        .onReceive(model.$pager) { _ in model.tempoFactor = .one }
+        .onReceive(spelling.$manualKey) { k in
+            guard Result.keyOnly(k) != nil else { return }
+            switch engine.state {
+            case .failed, .doctor: engine.state = .idle
+            default: break
+            }
+        }
         // the clipboard line and the source name: on show, on coming to the front, on a new copy
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             extras.refresh(live: live)
@@ -170,7 +177,9 @@ extension Faceplate {
                           onCycleTempo: onCycleTempo)
         }
         switch state {
-        case .idle: return .idle
+        case .idle:
+            guard let r = Result.keyOnly(SpellingSettings.shared.manualKey) else { return .idle }
+            return .result(r, page: nil, download: false, options: ResultOptions(factor: factor, live: (.listening, "KEY SET BY HAND", "")))
         case .working(let s): return .working(stage: s, download: dl)
         case .doctor(let r): return .doctor(r)
         case .done, .analyzed:

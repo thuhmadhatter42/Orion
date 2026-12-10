@@ -52,17 +52,18 @@ enum LiveState: Equatable {
     /// reading replaces it (J, 2026-11-01: songs change every two minutes); Hold is the button that stays put.
     case reading(Result)
     case failed(String)
+    case held(Result)
 
     var isActive: Bool {
         switch self {
         case .listening, .reading: return true
-        case .off, .failed: return false
+        case .off, .failed, .held: return false
         }
     }
 
     var result: Result? {
         switch self {
-        case .reading(let r): return r
+        case .reading(let r), .held(let r): return r
         default: return nil
         }
     }
@@ -71,7 +72,7 @@ enum LiveState: Equatable {
     var lamp: Lamp? {
         switch self {
         case .listening: return .listening
-        case .reading(let r): return Lamp.of(r.keys) ?? .listening
+        case .reading(let r), .held(let r): return Lamp.of(r.keys) ?? .listening
         case .off, .failed: return nil
         }
     }
@@ -81,7 +82,7 @@ enum LiveState: Equatable {
         let base: String?
         switch self {
         case .listening: base = "LISTENING · \(source.uppercased())"
-        case .reading(let r): base = Faceplate.confidenceLine(r.keys) ?? "LISTENING · \(source.uppercased())"
+        case .reading(let r), .held(let r): base = Faceplate.confidenceLine(r.keys) ?? "LISTENING · \(source.uppercased())"
         case .off, .failed: base = nil
         }
         guard held, let b = base, result != nil else { return base }
@@ -110,25 +111,28 @@ struct LiveSession {
 
     /// What the audio says right now (it keeps following while Hold is on).
     private(set) var current: LiveState = .off
-    /// Hold (J, 2026-11-01): a button, never automatic. While on, `state` is the reading that was
-    /// shown when it went on; listening carries on underneath.
-    private var frozen: LiveState?
+    private var frozen: Result?
 
-    /// What is shown: the frozen reading while held, else the current one.
-    var state: LiveState { frozen ?? current }
+    var state: LiveState { frozen.map { current.isActive ? .reading($0) : .held($0) } ?? current }
+    var heldNote: String? {
+        guard let f = frozen else { return nil }
+        if case .failed(let m) = current { return m }
+        guard let now = current.result?.keys.first?.0, let was = f.keys.first?.0, now != was else { return nil }
+        return "HELD · NOW HEARING \(now)"
+    }
     var isHeld: Bool { frozen != nil }
     /// Hold can go on only with a reading to hold.
     var canHold: Bool { frozen != nil || current.result != nil }
 
-    /// A new song: everything heard is dropped. `why` = what began it (the log's word).
-    mutating func begin(why: String) {
+    mutating func begin(why: String, releasingHold: Bool = false) {
         song += 1; songWhy = why
-        current = .listening; frozen = nil
+        current = .listening
+        if releasingHold { frozen = nil }
     }
-    mutating func end(why: String) { songWhy = why; current = .off; frozen = nil }
+    mutating func end(why: String) { songWhy = why; current = .off }
     mutating func fail(_ message: String) {
         songWhy = "error: \(message)"
-        current = .failed(message); frozen = nil
+        current = .failed(message)
     }
 
     /// Hold on: freeze the reading on show. Hold off: jump to the current reading. False = nothing
@@ -136,9 +140,8 @@ struct LiveSession {
     @discardableResult
     mutating func setHold(_ on: Bool) -> Bool {
         if !on { frozen = nil; return true }
-        guard current.isActive, current.result != nil else { return false }
-        if frozen == nil { frozen = current }
-        return true
+        if frozen == nil { frozen = current.result }
+        return frozen != nil
     }
 
     @discardableResult
@@ -175,8 +178,11 @@ extension Faceplate {
         case .failed(let m):
             return .error(m, download: false, hint: liveRetryHint)
         case .listening:
-            return .listening(status: notice ?? s.status(source: source) ?? "LISTENING")
-        case .reading(let r):
+            let status = notice ?? s.status(source: source) ?? "LISTENING"
+            guard let r = Result.keyOnly(SpellingSettings.shared.manualKey) else { return .listening(status: status) }
+            return .result(r, page: nil, download: false,
+                           options: ResultOptions(factor: factor, onCycleTempo: onCycleTempo, live: (.listening, status, source)))
+        case .reading(let r), .held(let r):
             let opts = ResultOptions(factor: factor, tuning: Tuning.meter(r.tuningCents, reference: reference),
                                      onCycleTempo: onCycleTempo,
                                      live: (s.lamp ?? .listening, notice ?? s.status(source: source, held: held) ?? "", source))
@@ -457,7 +463,7 @@ final class LiveController: ObservableObject {
         let asked = songs.newSong()
         AppLog.log("listen: new song (" + (asked ? "the analyzer starts over" : "the analyzer had heard nothing yet")
                    + "; capture keeps running)")
-        session.begin(why: "new song")
+        session.begin(why: "new song", releasingHold: true)
         publish()
     }
 
@@ -623,6 +629,13 @@ final class LiveController: ObservableObject {
         publish()
     }
 
+    func giveWay(to what: String) {
+        stop(reason: "the LCD went to \(what)")
+        if session.isHeld { AppLog.log("listen: hold released (the LCD went to \(what))"); setHold(false) }
+    }
+
+    var heldNote: String? { session.heldNote }
+
     /// Logs each change of what Listen shows (key, %, BPM, lamp), never a repeat.
     private func publish() {
         let d = LiveController.summary(session.state) + (session.isHeld ? " (held)" : "")
@@ -682,6 +695,7 @@ final class LiveController: ObservableObject {
         case .off: return "off"
         case .listening: return "listening" + lamp
         case .failed(let m): return "FAILED: \(m)"
+        case .held(let r): return "off, holding \(keys(r)) · bpm \(r.bpm ?? "-")" + lamp
         case .reading(let r): return "reading \(keys(r)) · bpm \(r.bpm ?? "-")" + lamp
         }
     }
