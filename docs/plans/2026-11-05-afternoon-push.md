@@ -1,5 +1,7 @@
 # Afternoon push — 2026-11-05 13:10 → hard stop 17:00 (state saved by then, J)
 
+[CLOSED 2026-11-05 16:55: all six sections done (TOC ticked, state saved a8ac698). Later outcomes: ftC tempo model shipped in 0.1.40 (19fb14d); release done by J via tools/publish.sh (0.1.57 onward). "Not this afternoon" items at the end: Waves Tune back-burnered by J 2026-11-05 17:17.] (updated → ~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md)
+
 Goal (J 13:08): as much progress as possible with what we have, before 17:00. The iLok is NOT in Sofia, so nothing that opens Pro Tools.
 
 ## §1 Save state deep (13:10-13:35)

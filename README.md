@@ -1,6 +1,6 @@
 # Beat Key (beatkey)
 
-Download YouTube beats as MP3s, auto-tagged with BPM and key.
+Download YouTube beats as MP3, WAV, M4A or AIFF (MP3 by default), named with BPM and key.
 
 **Three keys, not one.** Key finders disagree: run a beat through Key Finder, Mixed In Key and Auto-Key and you can get three different answers, then try all three by ear. Beat Key gives you its top 3 keys up front, each with a confidence percentage, and puts all three in the filename (`Some Beat (140.0 BPM Cm Eb Gm).mp3`). The right key is in those three on 92% of the GiantSteps+ benchmark.
 
@@ -13,10 +13,10 @@ Beat Key is the same tool as a normal Mac app. No Terminal, nothing to install f
 1. Download the Beat Key installer (the `.pkg` file) and double-click it.
 2. Click **Continue** through the installer. If Beat Key is open it asks you to quit it first. Beat Key goes into **Applications** and opens by itself when the installer finishes.
 3. Next time, open **Beat Key** from Applications.
-4. Paste a YouTube link and press Return. The MP3 lands in your Downloads folder with the BPM and key in its name, for example `Some Beat (140.0 BPM Cm Eb Gm).mp3`.
+4. Paste a YouTube link and press Return. The file lands in your Downloads folder with the BPM and key in its name, for example `Some Beat (140.0 BPM Cm Eb Gm).mp3`. The FORMAT chip (and Settings) picks MP3, WAV, M4A or AIFF (0.1.88).
 5. To read the BPM and key of a file you already have, drop any number of audio files onto the Beat Key window, menu-bar icon or Dock icon; they queue. The file isn't changed unless you say yes to the rename prompt (see Files below).
 
-If macOS asks whether Beat Key may access your Downloads folder, click **Allow**. Needs macOS 12 or newer, on Apple Silicon or Intel. yt-dlp updates itself weekly, and Beat Key updates itself too (Beat Key > Check for Updates, plus a daily check; Sparkle); there is nothing to maintain. Beat Key is the free product on fourletterrecords.com (download behind a Four Letter Records account). Age-restricted videos ask you to log in to YouTube once, inside Beat Key's own window; it never reads your browser or asks for Full Disk Access. Licences for every bundled part are under Beat Key › Licenses and in `THIRD-PARTY-LICENSES.md`.
+If macOS asks whether Beat Key may access your Downloads folder, click **Allow**. Needs macOS 12 or newer, on Apple Silicon or Intel. yt-dlp updates itself weekly, and Beat Key updates itself too (Beat Key > Check for Updates, plus a daily check; Sparkle); there is nothing to maintain. Beat Key is the free product on fourletterrecords.com (download behind a Four Letter Records account). YouTube sign-in is off in 0.1.88: a video that needs a sign-in (for example age-restricted) shows "CAN'T DOWNLOAD IT"; Beat Key never reads your browser or asks for Full Disk Access. (updated → app/Sources/Orion/Face/FaceplateLogic.swift, `cantDownloadLine`; the in-app login window of earlier versions is switched off by `FaceLogin.inApp = false`) Licences for every bundled part are under Beat Key › Licenses and in `THIRD-PARTY-LICENSES.md`.
 
 ### What else Beat Key does
 
@@ -43,9 +43,11 @@ Everything is under the menus or in Settings (Beat Key > Settings, ⌘,). The gl
 - **Export MIDI Tempo/Key file.** File > Export MIDI Tempo/Key File… (⌃⌥⌘E) saves a small `.mid` with the tempo and key, for any DAW.
 - **Open at login.** Settings > General > Open at Login.
 - **Log.** `~/Library/Logs/Beat Key/beatkey.log` records launches, quits and crashes, and every Listen session: what it hears, the input level once a second, each reading change, and why it stopped. Analyzer and helper stderr go to `analyzer.log`, the last download's yt-dlp runs to `last-run.log`; send them with a bug report.
-- **Plug-ins (AU, VST3, AAX).** The same installer carries Beat Key as a plug-in for Logic (AU), Ableton Live (VST3) and Pro Tools (AAX), plus a MIDI variant that holds the key's chord. The plug-in draws the app's window; SEND AUTO-TUNE and SEND BPM go through the app, and in Pro Tools DOWNLOAD imports a beat and AudioSuite Analyze reads a whole clip. On an update only the formats already on disk are ticked. Details: `app/RELEASING.md`, `THIRD-PARTY-LICENSES.md`.
+- **Plug-ins (AU, VST3, AAX).** The same installer carries Beat Key as a plug-in for Logic (AU), Ableton Live (VST3) and Pro Tools (AAX), plus a MIDI variant that holds the key's chord. The plug-in draws the app's window; SEND AUTO-TUNE and SEND BPM go through the app, and in Pro Tools DOWNLOAD imports a beat. AudioSuite: select a clip, ANALYZE, then RENDER names the clip with its BPM and key (0.1.88, for example `Loop A-140Cm`; sharps are written as flats, so C#m is Dbm, because Pro Tools drops `#`). The plug-in window opens at 358 x 525 (70%); drag its bottom-right corner to resize between 50% and 100%, and move the window by its top bar only (0.1.88). On an update only the formats already on disk are ticked. Details: `app/RELEASING.md`, `THIRD-PARTY-LICENSES.md`.
 - **Chord click copies MIDI** (0.1.85). Clicking a chord plays it and copies it to the clipboard as raw MIDI plus a `.mid` file, so Pro Tools' MIDI Editor and Ableton Live can paste it; dragging still drops the `.mid`.
 - **One source, no silent switching.** If the one app you picked for Listen is not open or quits, Listen says so (THAT APP IS NOT OPEN / THAT APP QUIT) and stops; it never moves to Mac audio or another source by itself (the 2026-11-05 fallback to Mac audio is gone, `Live/LiveSession.swift`).
+- **Hold** (0.1.88). HOLD keeps the key and BPM on show through silence, the next song and Stop; click it again to follow the music. With nothing playing, a key set on the key wheel stays set.
+- **Chord drag** (0.1.88). Dragging a chord drags the chord (a `.mid`); the window moves by its top bar.
 - **Silent Listen.** When the source goes quiet for the gap (Settings, 3 s by default: under -50 dB, or nothing arriving) the reading starts over and the LCD says NO SOUND · CHECK SOURCE until sound returns.
 
 Permissions macOS may ask for, each only when you use the feature:

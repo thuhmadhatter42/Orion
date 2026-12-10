@@ -1,5 +1,7 @@
 # Orra Key parity for Beat Key (J, 2026-11-08 21:49)
 
+[CLOSED 2026-12-10: §1 and §2 built (0.1.37, 273b056) and shipped publicly from 0.1.57; §3.3, J's hand retest, could not be verified: no later record names it (see orra-parity-TOC.md).] (updated → docs/plans/orra-parity-TOC.md)
+
 Source: Orra Key video https://www.youtube.com/watch?v=I4nfYoofxMg (description read via yt-dlp; no captions).
 J picked all four missing pieces + asked about tuning. Version stays 0.1.x; every build bumps the last number.
 

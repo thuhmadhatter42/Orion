@@ -73,7 +73,7 @@ The plug-in draws FaceplateFace (plugin/ui/PluginFace.swift). Readout = the inst
 tuning, notes heard, pin, level meter). Hidden in a host (FaceSurface.plugin): page arrows / SHOW IN FINDER (no file),
 Open Audio + FIND (the status line takes that row), HOLD, LISTEN, SETTINGS, MINI. COLOR = swatch menu; RECENT = downloaded
 files (Finder); EXPORT MIDI = click saves + reveals, drag drops the .mid; chords drag as MIDI clips. View 512 x 750
-(BKP_VIEW_W/H = FaceplateFace.pluginSize, checked); ADVANCED widens to 960 (VST3 resizeView, AAX SetViewSize, AU frame).
+(BKP_VIEW_W/H = FaceplateFace.pluginSize, checked) [SUPERSEDED 2026-12-10: since 0.1.88 the plug-in window opens at 358 x 525 (70%; `BKP_VIEW_W`/`BKP_VIEW_H` in `plugin/shared/bkp_view.h:23-24`) and resizes 50-100% by its bottom-right corner (commit 352e693)] (updated → plugin/shared/bkp_view.h); ADVANCED widens to 960 (VST3 resizeView, AAX SetViewSize, AU frame).
 Gate: plugin/test.sh PASS both slices, face_test 145/145; renders in plugin-evidence/face-2026-11-20/.
 Hand-off §3 → §4: DOWNLOAD wiring is the plug-in's DownloadSend + the app's PluginDownloadListener.
 
@@ -127,15 +127,15 @@ worktrees removed. 0.1.80 built (notarized, PACE-signed AAX). Sofia: installed b
 (evidence sofia/). Not run: pluginval on Sofia (not installed there), Pro Tools (helper password) [SUPERSEDED 2026-11-20: Pro Tools ran on Studio D].
 
 ### §8 Pro Tools live test list (Sofia, after J types the helper password once) [SUPERSEDED 2026-11-20: no iLok on Sofia; items 1-5, 7, 8 ran on Studio D (PT 2025.6.1) 12:26-12:57 and passed after fix 19a4bd7 (0.1.81); items 6 (PTSL off) and 9 (REPORT) not run; evidence docs/plans/plugin-evidence/protools-studio-d-2026-11-20/]
-1. AAX load: insert Beat Key on an audio track. The face is the app window's (512 x 750); play a beat: key + BPM show.
+1. AAX load: insert Beat Key on an audio track. The face is the app window's (512 x 750; now 358 x 525 at default, see §3); play a beat: key + BPM show.
 2. ADVANCED: the window widens to 960 and back (AAX SetViewSize).
 3. DOWNLOAD → New Track at Cursor: paste a YouTube link, DOWNLOAD, pick it. A new track at the edit cursor, file named with BPM + key, in the session's Audio Files.
 4. DOWNLOAD → Clip List: the clip is in the Clip List, no new track (checks MLocation_None is accepted).
 5. DOWNLOAD → New Track, Spot at Cursor, then Session Start and Song Start: each lands where named.
-6. PTSL off / Pro Tools without a session: the status line says so, the file is saved; one beatkey.log line ptsl-connect / ptsl-import with host=Pro Tools.
+6. PTSL off / Pro Tools without a session: the status line says so, the file is saved; one beatkey.log line ptsl-connect / ptsl-import with host=Pro Tools. [CLOSED 2026-11-20 16:33: not run; J closed it, "the app is done… tested"]
 7. RECENT in the menu lists the last picks; nothing is pre-selected on the next press.
 8. AudioSuite Analyze on a clip: the face reads it ("SELECT A CLIP, THEN PRESS ANALYZE" before).
-9. REPORT: Mail opens with plugin.log and beatkey.log attached.
+9. REPORT: Mail opens with plugin.log and beatkey.log attached. [CLOSED 2026-11-20 16:33: not run; J closed it, "the app is done… tested"]
 
 ## §9 Morning hand-off
 `PICKUP.md` CURRENT STATE says what's built, what's verified with proof, and the one or two things only J can do (publish; Pro Tools password on Sofia [SUPERSEDED 2026-11-20: no iLok on Sofia; Pro Tools tested on Studio D; publish CLOSED, 0.1.81 public 13:02]). Nothing else.

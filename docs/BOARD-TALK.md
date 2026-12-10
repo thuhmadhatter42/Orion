@@ -48,7 +48,7 @@ Model: Pro Tools hover tooltips. A short title, at most one short line under it.
 | SEND TO AUTO-TUNE | Sets the key and reference pitch in Auto-Tune (and Waves Tune Real-Time). Shortcut ⌃⌥⌘A (Reading menu). | Set key in Auto-Tune, Tune Real-Time (⌃⌥⌘A) |
 | OPEN AUDIO | Choose audio files on your Mac, then press ANALYZE. You can also drop files on the window. | Choose or drop audio files, any number. |
 | CHORDS | The key's chords. Click one to hear it and copy its MIDI clip, then paste it in Pro Tools' MIDI Editor or Ableton Live; drag it into your DAW or Finder to drop the clip. | Click to play and copy MIDI. Drag to drop a clip. |
-| HOLD | Freezes the reading on screen while listening carries on. Press again to follow the music. | Freeze the reading. Click again to follow. |
+| HOLD | Freezes the reading on screen while listening carries on. Press again to follow the music. | Freeze the reading. Click again to follow. [STATUS 2026-12-10: the shipped 0.1.88 tip reads "Keep this key and BPM. Click again to let go." (`Face/Help.swift:74`); HOLD now also survives silence, the next song and Stop.] |
 | ADVANCED | Adds the key wheel, chords to hear and drag, and MATCH TO. First switch each launch sets the window and menu bar; then each on its own. | Add key wheel, chords, MATCH TO. |
 | FILE NAMES | Add the key and BPM to a file's name after it is read. Ask each time, always, or never. Pro Tools session files always ask. | Add key + BPM to names. Pro Tools files always ask. |
 

@@ -1,5 +1,7 @@
 # Folder move checklist: ~/dev/beat_dl -> ~/dev/beatkey (MBP + Sofia), vault 10-dev/beat_dl -> 10-dev/beatkey
 
+[CLOSED 2026-11-19 17:30: the move is done on the MBP and on Sofia (PICKUP.md block "2026-11-19 17:30 — FOLDER MOVE DONE"; handoffs `handoff/TO-*-2026-11-19-folder-moved-beatkey.md`). [UPDATE 2026-12-03: the repo moved again, to `/Volumes/J2023/10-dev/beatkey`, with a symlink at `~/dev/beatkey`.] Every step below is history; do not re-run it.] (updated → ~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/CLAUDE.md, History)
+
 Recon only, nothing changed. Recon run 2026-11-19 ~02:20 Pacific. Studio D/E/F not touched or listed.
 Owner key: THIS = beat_dl/beatkey project (repo + vault folder). Others need a handoff (named).
 

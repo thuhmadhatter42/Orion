@@ -1,5 +1,7 @@
 # PICKUP — beatkey (folder was beat_dl until 2026-11-19)
 
+**LIVE STATE (2026-12-10): `~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md`, block "CURRENT STATE, 2026-12-09 23:56". Beat Key 0.1.88 is PUBLISHED (2026-12-09 23:54; main = origin/main = 352e693, tag Beat-Key-0.1.88). Everything in this file is history; treat every "open", "owed" or "next" line below as history unless the vault PICKUP carries it.** (updated → ~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md)
+
 [SUPERSEDED 2026-11-22: the CURRENT STATE block below (2026-11-20 04:10) is history. Live state = vault `~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md` "CURRENT STATE — 2026-11-26 23:05" [SUPERSEDED 2026-11-26: was "2026-11-22 02:45"; 0.1.84 is the current public release, updates are one installer (Sparkle installs the pkg, no DMG, no Update Plug-ins)]. Older text that follows: "2026-11-22 02:45": 0.1.81 is the public release; help-text rewrite (a1c91d9, 942cb4e) is on main, unshipped; hover-card fix in progress on branch `hoverfix` (worktree `~/dev/beatkey-hoverfix`); pocket option C is the next build; ship = 0.1.82. main is 5 commits ahead of origin (unpushed as of 2026-11-22).] [SUPERSEDED 2026-12-07: the vault PICKUP's live block is now "CURRENT STATE — 2026-12-07 04:12": Beat Key 0.1.87 PUBLISHED 2026-12-07 03:59; 0.1.84, 0.1.85 and the 11-26 pointers above are history] (updated → vault 10-dev/beatkey/PICKUP.md CURRENT STATE 2026-12-07)
 
 ## [SUPERSEDED 2026-11-26: history; current = 0.1.84, see end of file and vault PICKUP] CURRENT STATE — 2026-11-20 04:10 — 0.1.80 BUILT + CHECKED ON SOFIA (overnight plan done)
@@ -125,7 +127,7 @@ PLUG-IN (J 00:50-01:02, decide D-2c2b436719, all answered): free + open source; 
 **Tuning correction: NOT changed.** Bench (`docs/research/detune-bench-2026-11-10/`, 40 GiantSteps clips × 6 detunes): removing the older peak roll left file mode equal or better but moved a few live readings both ways; the roll still re-centres each 10 s window, so both correctors stay. J's own beats not measured (full-rate bounces not on the MBP).
 **Readout NOT merged** (pocket and window readouts are built too differently; drift table in the one-display agent's report, summarised: duplicated step list, three red-hint opacities, idle VoiceOver label, dead `.drop` branch are safe cleanups; whether the pocket gets the DOCTOR cap, ANALYZING/LISTENING lamp, TempoLight, Show in Finder is J's call). [CLOSED 2026-11-20 16:33: app done per J]
 
-**Owed by J (hands-on):**
+**Owed by J (hands-on):** [SUPERSEDED 2026-12-10: the 0.1.70/0.1.59-era list below is history; the hand retests still owed are carried by vault PICKUP 2026-12-07 item 13 and the Studio D Listen question by its item 10] (updated → ~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md)
 1. Open 0.1.70 and look: Listen with a quiet passage (NO SOUND comes with the restart, about 3 s); a song change with a picked key and ×2 set (both clear); a black-key reading in the pocket (no hand cursor); drag the COLOR wheel with window, pocket and Mini open, and with a Mini pad held (note keeps sounding); High Contrast (no lamp glow); READY lamp is an octagon in the window (say if you want the circle back: one line, but then the pocket's is a circle too).
 2. Studio D: Beat Key › Check for Updates → 0.1.70, YouTube in Chrome → LISTEN. 0.1.70 hears every app, so the Chrome-helper problem should be gone; Tailscale key there still expired (log in at Studio D so logs can be read).
 3. Studio D: System Settings › Privacy & Security › Accessibility → Beat Key on.
@@ -163,7 +165,7 @@ PLUG-IN (J 00:50-01:02, decide D-2c2b436719, all answered): free + open source; 
 **Also done:** Loops triage LP-A82A97E607 (decide cards cannot carry a reply), Claude's side.
 **Method notes that bit tonight:** agent worktrees come up at the session's first commit (036793b), so every fix brief must say `git switch -c <branch> main`; decide cards must ask what the app does, never the fix.
 
-**Owed by J (hands-on), unchanged:**
+**Owed by J (hands-on), unchanged:** [SUPERSEDED 2026-12-10: the 0.1.70/0.1.59-era list below is history; the hand retests still owed are carried by vault PICKUP 2026-12-07 item 13 and the Studio D Listen question by its item 10] (updated → ~/goat-arc/obsidian-vault/goat-mind/10-dev/beatkey/PICKUP.md)
 1. Studio D: Beat Key › Check for Updates, YouTube in Chrome → LISTEN; meter should move; if not, beatkey.log shows what it heard. Studio D Tailscale node key expired (offline since ~11-06): log in at Studio D + disable key expiry in admin console so I can read logs. [SUPERSEDED 2026-11-13: Studio D Tailscale is back online and Studio D runs 0.1.72; the Listen hand test stays owed in CURRENT STATE item 4]
 2. Studio D: System Settings › Privacy & Security › Accessibility → Beat Key on (Send to DAW sent nothing there 11-09 20:06).
 3. Older hand tests still untried: MINI MIDI into a DAW, live tuning with pitched Spotify, chord drag, MATCH TO, Send to DAW Pro Tools, ⇧⌘A, unplugged-interface fallback, ftC tempo on known beats.

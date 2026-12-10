@@ -1,5 +1,7 @@
 # Beat Key: SESSION Key feature parity (J, 2026-11-01: "every single one of those features is fire. We need all of them.")
 
+[CLOSED 2026-12-10: §1-§6 built and shipped (0.1.31 to 0.1.34, then 0.1.57 on); the open hand retest of Pro Tools Send to DAW could not be verified (see session-key-parity-TOC.md).] (updated → docs/plans/session-key-parity-TOC.md)
+
 Source of the list: SESSION Key (session.am/session-key, manual session.am/manuals/session-key), Tommy Rush / M.W.A.
 Same features, our own UI (the faceplate) and our own code. Never copy their name, art, or text.
 

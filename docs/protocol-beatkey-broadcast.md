@@ -1,6 +1,6 @@
 # Beat Key broadcast protocol (Beat Key <-> Artemis)
 
-Beat Key's side of the Artemis "auto get key / auto get BPM" button. Code: `app/Sources/Orion/Broadcast.swift` (its header holds the same contract; keep the two in step). Tests: `app/Tests/OrionTests/BroadcastTests.swift`. Proposal came from `handoff/TO-ARTEMIS-2026-11-18-beat-key-button.md` §Protocol; not yet confirmed by Artemis.
+Beat Key's side of the Artemis "auto get key / auto get BPM" button. Code: `app/Sources/Orion/Broadcast.swift` (its header holds the same contract; keep the two in step). Tests: `app/Tests/OrionTests/BroadcastTests.swift`. Proposal came from `handoff/TO-ARTEMIS-2026-11-18-beat-key-button.md` §Protocol; not yet confirmed by Artemis [could not verify 2026-12-10: the Artemis side lives in another project's repo, and no confirmation file is in this repo's `handoff/`]. The Beat Key side has been live since 0.1.77 and is unchanged in 0.1.88.
 
 Transport: macOS distributed notifications (`DistributedNotificationCenter`). `userInfo` is a property list (String / NSNumber only).
 
