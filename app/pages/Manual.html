@@ -37,15 +37,16 @@
 <h2>Get a reading</h2>
 <dl>
   <dt>Link</dt><dd>Paste a YouTube link, press Return. MP3 lands in Downloads, BPM and key in the name.</dd>
-  <dt>Open audio</dt><dd>Choose or drop audio files, any number. Arrows page them.</dd>
+  <dt>Open audio</dt><dd>Choose or drop audio, video or MIDI files, any number. Arrows page them.</dd>
   <dt>Listen</dt><dd>Live BPM and key from what is playing. Nothing recorded or saved.</dd>
   <dt>Hold</dt><dd>Freeze the reading. Click again to follow.</dd>
   <dt>New song</dt><dd>Clear the listen reading, start fresh.</dd>
+  <dt>Selection</dt><dd>Reading &rsaquo; Analyze Selection reads the clip selected in Pro Tools, Ableton Live or REAPER. No shortcut until you set one in Quick Keys.</dd>
 </dl>
 
 <h2>Listen</h2>
 <dl>
-  <dt>Source</dt><dd>System audio or one input. Settings &rsaquo; Listen to.</dd>
+  <dt>Source</dt><dd>System Audio, one input, or one app (SOURCE menu &rsaquo; Add App). Settings &rsaquo; Listen to.</dd>
   <dt>Channel</dt><dd>One interface channel, or all.</dd>
   <dt>Silence</dt><dd>The reading starts over after 2, 3, 5 or 10 s of silence. NO SOUND &middot; CHECK SOURCE shows until sound returns.</dd>
 </dl>
@@ -55,8 +56,9 @@
   <dt>BPM</dt><dd>Click: normal, double or half time.</dd>
   <dt>Key</dt><dd>Key heard. Ring and % show how sure.</dd>
   <dt>Top keys</dt><dd>Three likeliest. Click to pin, click again to unpin.</dd>
-  <dt>Lights</dt><dd>Green octagon = locked. Amber triangle = unsure. Red circle = working.</dd>
+  <dt>Lights</dt><dd>Green octagon = locked (70% sure or more). Triangle = unsure (under 70%). Circle = listening or analyzing. Triangle and circle use your display colour, amber until you change it. Red = failed.</dd>
   <dt>Advanced</dt><dd>Adds key wheel, chords, MATCH TO. Click a chord to hear it and copy it as MIDI: paste it in Pro Tools' MIDI Editor or Ableton Live. Drag it to a DAW to drop a MIDI clip.</dd>
+  <dt>Mini</dt><dd>In Advanced, MINI opens a small always-on-top chord pad. Keys 1&ndash;7 and Q W E R play the chords.</dd>
 </dl>
 
 <h2>Plug-in</h2>
@@ -64,19 +66,21 @@
   <dt>A file</dt><dd>Drop it in the Beat Key window.</dd>
   <dt>On YouTube</dt><dd>Playing while you record? Listen, from the menu bar.</dd>
   <dt>In a session</dt><dd>Put the plug-in on the track. Play. Key and BPM show. Same faceplate as the app window.</dd>
+  <dt>AudioSuite</dt><dd>Pro Tools: select a clip, press ANALYZE.</dd>
   <dt>DOWNLOAD</dt><dd>Paste a YouTube link. In Pro Tools, pick where it goes. Elsewhere it is saved and shown in Finder. Needs the Beat Key app.</dd>
-  <dt>SEND TO DAW</dt><dd>Set the session tempo. Needs the Beat Key app. The line under the link says the session tempo now.</dd>
+  <dt>SEND TO DAW</dt><dd>Set the session tempo. The button reads SEND TO and your DAW's name. Needs the Beat Key app. The line under the link says the session tempo now.</dd>
   <dt>SEND TO AUTO-TUNE</dt><dd>Key and reference pitch to Auto-Tune. No app needed.</dd>
   <dt>TOP KEYS</dt><dd>Click a key to pin it, again to unpin. Click the BPM for &times;2 and &divide;2.</dd>
   <dt>ADVANCED</dt><dd>Key wheel and chords. Drag a chord into the session as MIDI.</dd>
   <dt>Formats</dt><dd>Audio Unit: Logic. VST3: hosts that take VST3. AAX: Pro Tools.</dd>
+  <dt>Beat Key MIDI</dt><dd>A second plug-in in each format. It plays the key in use as MIDI notes, and a chord drags out as a MIDI file. Tick it in the installer.</dd>
 </dl>
 </div>
 
 <div>
 <h2>Send</h2>
 <dl>
-  <dt>Send to DAW</dt><dd>BPM and key to the DAW you used last. Send to All DAWs: every open one.</dd>
+  <dt>Send to DAW</dt><dd>To the DAW you used last, if it is still open. Tempo and key: Pro Tools, Logic, Studio One, Live 12. Tempo only: REAPER, Bitwig, Live 11. FL Studio, Cubase, Reason: a MIDI file to import. Send to All DAWs: every open one.</dd>
   <dt>Auto-Tune</dt><dd>Sets key and reference pitch in Auto-Tune and Tune Real-Time. In Tune Real-Time, load the Beat Key preset.</dd>
   <dt>Export MIDI</dt><dd>A .mid with tempo and key, for any DAW.</dd>
   <dt>Rename</dt><dd>Add key + BPM to file names: ask, always or never. Pro Tools files always ask.</dd>
@@ -96,6 +100,7 @@
 
 <h2>Install the plug-in</h2>
 <dl>
+  <dt>Needs</dt><dd>macOS 12 or later. Apple Silicon and Intel.</dd>
   <dt>Install</dt><dd>In the Beat Key installer, click Customize. Audio Unit, VST3, AAX: pick the ones you use. Quit and reopen your DAW after.</dd>
   <dt>Where</dt><dd>/Library/Audio/Plug-Ins/Components &middot; /Library/Audio/Plug-Ins/VST3 &middot; /Library/Application Support/Avid/Audio/Plug-Ins</dd>
   <dt>Update</dt><dd>Beat Key updates itself, and the plug-ins you already have update with it, in the same installer. One password.</dd>
@@ -109,12 +114,14 @@
   <dt>Listen</dt><dd>Source, channel, start over after.</dd>
   <dt>File names</dt><dd>Add key + BPM: ask, always, never.</dd>
   <dt>General</dt><dd>Open at Login. Display colour: the COLOR chip.</dd>
+  <dt>Shortcuts</dt><dd>Opens Quick Keys.</dd>
 </dl>
 
 <h2>When it breaks</h2>
 <dl>
-  <dt>Run Doctor</dt><dd>Beat Key menu. Checks downloader, ffmpeg, analyzer.</dd>
+  <dt>Run Doctor</dt><dd>Beat Key menu. Checks and repairs the downloader, ffmpeg, the JavaScript runtime, the analyzer and the Downloads folder.</dd>
   <dt>Report</dt><dd>Help &rsaquo; Send Report. Mail opens with the log attached. No Mail: saved to the Desktop.</dd>
+  <dt>Permissions</dt><dd>Beat Key menu &rsaquo; Set Up Permissions&hellip; walks through each one.</dd>
   <dt>Uninstall</dt><dd>Beat Key menu &rsaquo; Uninstall Beat Key&hellip; The app and the plug-ins go to the Trash. One password. Tick Keep my settings to keep them. Terminal: <kbd>sh "/Applications/Beat Key.app/Contents/Resources/uninstall.sh"</kbd></dd>
 </dl>
 </div>
