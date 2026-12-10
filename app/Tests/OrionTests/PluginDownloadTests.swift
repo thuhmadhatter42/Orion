@@ -334,7 +334,7 @@ final class PluginDownloadTests: XCTestCase {
         wait { !w.finals.isEmpty }
         XCTAssertEqual(jobs.calls.count, 1)
         XCTAssertEqual(w.finals.first?.ok, false)
-        XCTAssertEqual(w.finals.first?.message, "YouTube wants a login before it will serve this video. Sign in to YouTube in the Beat Key app, then press DOWNLOAD again.")
+        XCTAssertEqual(w.finals.first?.message, "Beat Key can't download that video.")
         assertOneLine("download", contains: "download needs a YouTube login (bot)")
     }
 
