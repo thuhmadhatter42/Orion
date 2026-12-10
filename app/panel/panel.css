@@ -83,3 +83,4 @@ nav button { position: relative; } .swatch { display: inline-block; width: 8px; 
 [data-surface=app] .top, [data-surface=plugin] .top, [data-surface=suite] .top, [data-surface=suite] .end { display: flex; align-items: center; gap: 8px; height: 28px; padding: 0 11px; background: #39393c; box-shadow: 0 0 0 1px #000; font-size: 11px; color: #cfcfd2; }
 [data-surface=app] .top { border-radius: 10px 10px 0 0; } .top i { width: 12px; height: 12px; border-radius: 6px; background: #ff5f57; } .top i + i { background: #febc2e; } .top i + i + i { background: #28c840; }
 .end { justify-content: flex-end; } .end b { padding: 3px 14px; border-radius: 3px; background: #5b5b60; font-weight: 500; color: #eee; }
+.sessionrow { display: grid; grid-template-columns: 1fr 34px; gap: var(--gap); }

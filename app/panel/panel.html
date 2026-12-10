@@ -40,8 +40,7 @@
       <button class="field open" data-on="app" data-act="openAudio" data-tip="openAudio">Open Audio…<b>···</b></button>
       <button class="cap" data-on="app" data-act="analyze" data-tip="findKey">ANALYZE</button>
       <button class="cap listen" data-on="bar app" data-act="listen" data-tip="listen">LISTEN</button>
-      <button class="field source" data-act="source" data-tip="source"><small>SOURCE</small><span data-show="source"></span><em class="meter" data-on="bar app plugin"></em><span data-on="bar app"><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg></span></button>
-      <button class="cap again" data-on="plugin" data-act="newSong" data-tip="reset">↺</button>
+      <button class="field source" data-on="bar app" data-act="source" data-tip="source"><small>SOURCE</small><span data-show="source"></span><em class="meter"></em><span data-on="bar app"><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg></span></button>
     </div>
     <div class="live" data-on="bar app"><button class="cap" data-act="hold" data-tip="hold">HOLD</button><button class="cap" data-act="newSong" data-tip="reset">↺</button></div>
     <hr class="rule">
@@ -52,7 +51,7 @@
       <button class="cap midi" data-on="bar app suite" data-act="midi" data-tip="exportMidi">EXPORT MIDI</button>
       <button class="cap" data-act="autotune" data-tip="autoTune">SEND TO AUTO-TUNE</button>
       <button class="cap" data-act="daw" data-tip="sendDAW">SEND TO PRO TOOLS</button>
-      <span class="field session" data-on="plugin">Session 128.00</span>
+      <span class="sessionrow" data-on="plugin"><span class="field session">Session 128.00</span><button class="cap" data-act="newSong" data-tip="reset">↺</button></span>
       <button class="cap" data-on="plugin" data-act="midi" data-tip="exportMidi">EXPORT MIDI</button>
     </div>
     <nav><button data-act="recent" data-tip="recent">RECENT <svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg></button><button data-on="bar" data-act="window" data-tip="openWindow">WINDOW</button><button data-on="bar app" data-act="settings" data-tip="settings">SETTINGS</button><button data-act="color" data-tip="color"><i class="swatch"></i>COLOR<input type="color" value="#ffb020"></button><button data-on="app plugin suite" data-act="report" data-tip="report">REPORT</button></nav>
