@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beat Key panel</title>
+<link rel="stylesheet" href="panel.css">
+</head>
+<body>
+<main class="panel">
+  <section class="front">
+    <header>
+      <svg class="key" viewBox="0 0 44 26"><circle cx="13" cy="13" r="9.5"/><circle class="dot" cx="13" cy="13" r="3"/><path d="M23 13h19v4h-4v5h-4v-3h-2v5h-4v-7h-5z"/></svg>
+      <h1>BEAT KEY</h1>
+      <span class="status" data-show="status"></span>
+    </header>
+
+    <div class="screen">
+      <div class="reading">
+        <svg class="dial" viewBox="0 0 110 110"><g class="ticks"></g><circle class="track" cx="55" cy="55" r="44"/><circle class="arc" cx="55" cy="55" r="44" pathLength="100"/></svg>
+        <div class="dial-text"><b data-show="key"></b><span data-show="lock"></span></div>
+        <div class="bpm">
+          <div class="row"><span class="label">BPM</span>
+            <div class="seg" data-act="factor"><button>×0.5</button><button class="on">×1</button><button>×2</button></div></div>
+          <p class="num"><b data-show="bpm"></b><i data-show="cents"></i></p>
+          <p class="file" data-show="file"></p>
+        </div>
+      </div>
+      <div class="manual"><hr><button data-act="manual">MANUAL <svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg></button></div>
+      <div class="top3"></div>
+      <div class="keys"></div>
+      <p class="scale"><b data-show="scale"></b><span data-show="notes"></span></p>
+      <div class="tuning"><span>TUNING</span><em><i></i></em><b data-show="tuning"></b></div>
+    </div>
+
+    <div class="controls">
+      <input class="field link" placeholder="Enter YouTube link here" spellcheck="false">
+      <button class="cap" data-act="download">PASTE + DOWNLOAD</button>
+      <button class="cap listen" data-act="listen">LISTEN</button>
+      <button class="field source" data-act="source"><small>SOURCE</small><span data-show="source"></span><em class="meter"></em><svg viewBox="0 0 10 6"><path d="M1 1l4 4 4-4"/></svg></button>
+    </div>
+    <hr class="rule">
+    <div class="caps">
+      <button class="cap" data-act="analyze">ANALYZE FILE</button>
+      <button class="cap" data-act="midi">EXPORT MIDI</button>
+      <button class="cap" data-act="autotune">SEND TO AUTO-TUNE</button>
+      <button class="cap" data-act="daw">SEND TO PRO TOOLS</button>
+    </div>
+    <nav><button data-act="recent">RECENT</button><button data-act="window">WINDOW</button><button data-act="settings">SETTINGS</button><button data-act="help">HELP</button></nav>
+  </section>
+  <aside class="more">
+    <svg class="wheel" viewBox="-100 -100 200 200"></svg>
+    <span class="label">CHORDS</span>
+    <div class="chords"></div>
+  </aside>
+  <button class="tab" data-act="advanced" aria-label="More"><svg viewBox="0 0 6 10"><path d="M1 1l4 4-4 4"/></svg></button>
+</main>
+<script src="panel.js"></script>
+<script src="sample.js"></script>
+</body>
+</html>

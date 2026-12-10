@@ -1,0 +1,38 @@
+const $ = (q) => document.querySelector(q);
+const each = (list, make) => list.map(make).join("");
+
+const Panel = {
+  show(s) {
+    document.querySelectorAll("[data-show]").forEach((el) => { el.textContent = s[el.dataset.show] ?? ""; });
+    $(".arc").style.strokeDasharray = `${s.sure} 100`;
+    $(".top3").innerHTML = each(s.top3, ([key, pct], i) => `<div><small>${i + 1}</small><b>${key}</b><span>${pct}%</span><em><i style="width:${Math.max(pct, 8)}%"></i></em></div>`);
+    $(".keys").innerHTML = keyboard(s);
+    $(".chords").innerHTML = each(s.chords, (c) => `<button>${c}</button>`);
+    $(".wheel").innerHTML = wheel(s);
+  },
+  send(action, detail) {
+    if (action === "advanced") $(".panel").classList.toggle("open");
+    window.webkit?.messageHandlers?.panel?.postMessage({ action, detail });
+  },
+};
+
+function keyboard(s) {
+  const cls = (n) => `${s.pitches.includes(n) ? "in" : ""} ${s.root === n ? "root" : ""}`;
+  const names = "CDEFGAB";
+  const white = each([0, 2, 4, 5, 7, 9, 11], (n, i) => `<div class="${cls(n)}">${s.pitches.includes(n) ? names[i] : ""}</div>`);
+  const black = each([[1, 1], [3, 2], [6, 4], [8, 5], [10, 6]], ([n, at]) => `<div class="flat ${cls(n)}" style="left:calc(${at} * 100% / 7 - 12px)">${s.root === n ? "●" : ""}</div>`);
+  return white + black;
+}
+
+function wheel(s) {
+  const at = (i, r) => { const a = (i * Math.PI) / 6; return `x="${r * Math.sin(a)}" y="${-r * Math.cos(a)}"`; };
+  const ring = (keys, r, size) => each(keys.split(" "), (k, i) => `<text class="${size} ${k === s.key ? "now" : ""}" ${at(i, r)}>${k}</text>`);
+  return `<circle r="98"/><circle r="68"/><circle r="38"/>` + ring("C G D A E B F# Db Ab Eb Bb F", 83, "") + ring("Am Em Bm F#m C#m G#m Ebm Bbm Fm Cm Gm Dm", 53, "sm");
+}
+
+$(".ticks").innerHTML = each([...Array(12).keys()], (i) => `<line class="${i % 3 ? "" : "big"}" x1="55" y1="${i % 3 ? 4 : 1}" x2="55" y2="7" transform="rotate(${i * 30} 55 55)"/>`);
+$(".meter").innerHTML = each([...Array(9).keys()], (i) => `<i style="height:${5 + i}px"></i>`);
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-act]");
+  if (b) Panel.send(b.dataset.act, e.target.textContent.trim());
+});
