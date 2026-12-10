@@ -127,6 +127,7 @@ struct FaceplateFace: View {
                     .accessibility(label: Text(cap.label.capitalized))
                     .helpTip(HelpText.login)
                 } else {
+                    if state.surface.showsFormat { DownloadFormatChip(state: state, action: actions.pickFormat) }
                     DownloadCap(state: state, action: { actions.downloadPressed(state) }).frame(width: capWidth)
                 }
             }

@@ -8,6 +8,7 @@ struct SettingsView: View {
     @ObservedObject var display: DisplaySettings
     @ObservedObject var rename: RenameSettings
     @ObservedObject private var help = HelpSettings.shared
+    @ObservedObject private var downloadFormat = DownloadFormatSettings.shared
     /// Read before the first draw: a popup whose current choice isn't in its list draws blank.
     @State private var devices: [InputDevice] = InputDevice.all()
 
@@ -51,6 +52,14 @@ struct SettingsView: View {
             .onAppear {
                 devices = InputDevice.all()
                 logFallback()
+            }
+            Divider().padding(.vertical, 6)
+            Section(header: Text("Download").font(.headline)) {
+                Picker("Format", selection: Binding(
+                    get: { downloadFormat.format }, set: { downloadFormat.set($0, from: "Settings") })) {
+                    ForEach(DownloadFormat.allCases, id: \.self) { Text($0.menuTitle).tag($0) }
+                }
+                .helpTip(HelpText.settingsDownloadFormat)
             }
             Divider().padding(.vertical, 6)
             Section(header: Text("File names").font(.headline)) {

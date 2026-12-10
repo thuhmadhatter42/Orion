@@ -2,6 +2,21 @@ import Foundation
 import XCTest
 @testable import Orion
 
+struct CopyConverter: AudioConverting {
+    func convert(_ input: URL, to output: URL, format: DownloadFormat, tags: AudioTags, cover: URL?) -> String? {
+        try? FileManager.default.removeItem(at: output)
+        do { try FileManager.default.copyItem(at: input, to: output); return nil } catch { return "copy failed" }
+    }
+    func retag(_ file: URL, format: DownloadFormat, tags: AudioTags) -> Bool { true }
+}
+
+struct FailingConverter: AudioConverting {
+    func convert(_ input: URL, to output: URL, format: DownloadFormat, tags: AudioTags, cover: URL?) -> String? {
+        AudioConverter.convertMessage(format)
+    }
+    func retag(_ file: URL, format: DownloadFormat, tags: AudioTags) -> Bool { false }
+}
+
 /// The download, ported from app_run.py + downloader.py's app mode (tests/test_app_run.py's cases),
 /// against the same yt-dlp stub (tests/stub/yt-dlp, STUB_MODE picks its behaviour).
 final class DownloaderTests: XCTestCase {
@@ -25,11 +40,12 @@ final class DownloaderTests: XCTestCase {
     }
 
     func downloader(_ mode: String, ytdlp: URL = DownloaderTests.stub, deno: URL? = nil, timeout: TimeInterval = 120,
-                    audio: URL? = nil) -> Downloader {
+                    audio: URL? = nil, converter: AudioConverting = CopyConverter(), format: DownloadFormat = .mp3,
+                    ext: String = "wav") -> Downloader {
         Downloader(ytdlp: ytdlp, deno: deno, downloads: dl,
-                   environment: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "STUB_MODE": mode,
+                   environment: ["PATH": "/usr/bin:/bin", "HOME": NSHomeDirectory(), "STUB_MODE": mode, "STUB_EXT": ext,
                                  "STUB_AUDIO": (audio ?? wav).path, "STUB_STATE": state.path, "STUB_ARGV_LOG": argvLog.path],
-                   timeout: timeout, logDir: logs)
+                   converter: converter, format: format, timeout: timeout, logDir: logs)
     }
 
     func cookieFile(mode: mode_t = 0o600) -> URL {
@@ -142,7 +158,7 @@ final class DownloaderTests: XCTestCase {
         XCTAssertEqual(downloader("fail-download").download("https://example.com/v", cookiesFile: nil),
                        .failed(Downloader.blockedMessage))
         XCTAssertEqual(calls().filter { $0.contains("--dump-json") }.count, 3, "\(calls())")
-        XCTAssertEqual(calls().filter { $0.contains("--extract-audio") }.count, 3)
+        XCTAssertEqual(calls().filter { $0.contains("-f bestaudio/best") }.count, 3)
         XCTAssertFalse(calls().joined(separator: " ").split(separator: " ").contains("-U"))
         XCTAssertFalse(FileManager.default.fileExists(atPath: state.appendingPathComponent("upgraded").path))
     }
@@ -317,8 +333,10 @@ final class DownloaderTests: XCTestCase {
             "-c:a", "pcm_s16le", audio.path])
         setenv("ORION_DOWNLOADS", dl.path, 1)
         defer { unsetenv("ORION_DOWNLOADS") }
+        let real = AudioConverter(ffmpeg: bin.appendingPathComponent("ffmpeg"), ffprobe: bin.appendingPathComponent("ffprobe"),
+                                  environment: ["PATH": "/usr/bin:/bin"])
         let jobs = CoreFileJobs(reader: { FileReader(binDir: bin, weights: CoreTestSupport.weights) },
-                                downloader: { self.downloader("ok", audio: audio) })
+                                downloader: { self.downloader("ok", audio: audio, converter: real, format: .wav) })
         var events: [Event] = []
         let done = expectation(description: "job ends")
         jobs.download("https://example.com/v", cookiesFile: nil, onEvent: { events.append($0) }, onExit: { _ in done.fulfill() })
@@ -327,6 +345,11 @@ final class DownloaderTests: XCTestCase {
         guard case .done(let r)? = events.last else { return XCTFail("\(events)") }
         XCTAssertTrue(FileTag.isTagged(r.name), r.name)
         XCTAssertTrue(r.name.hasPrefix("Test Beat (120.0 BPM "), r.name)
+        XCTAssertEqual(r.file.pathExtension, "wav")
+        let info = try FileReader.run(bin.appendingPathComponent("ffprobe"),
+                                      ["-v", "error", "-show_entries", "format_tags", "-of", "compact", r.file.path])
+        let text = String(decoding: info, as: UTF8.self)
+        XCTAssertTrue(text.contains("title=Test Beat") && text.contains("120 BPM"), text)
         XCTAssertTrue(FileManager.default.fileExists(atPath: r.file.path))
         XCTAssertEqual(try String(contentsOf: LinksLog.url(), encoding: .utf8), LinksLog.line(url: "https://example.com/v", name: r.name))
     }

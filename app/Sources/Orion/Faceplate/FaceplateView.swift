@@ -22,6 +22,7 @@ struct FaceplateView: View {
     @ObservedObject private var help = HelpSettings.shared
     @ObservedObject private var mini = MiniController.shared
     @ObservedObject private var accent = AccentSettings.shared
+    @ObservedObject private var downloadFormat = DownloadFormatSettings.shared
     @State private var keyMonitor: Any?
     @State private var pasteboardCount = NSPasteboard.general.changeCount
     private let clipboardTick = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
@@ -77,7 +78,7 @@ struct FaceplateView: View {
     private var state: PocketState {
         var s = PocketState.make(engine: engine, model: model, live: live, tuning: tuning, recents: recents,
                                  display: display, shortcuts: shortcuts, extras: extras, spelling: spelling,
-                                 daw: watcher.target?.name)
+                                 daw: watcher.target?.name, downloadFormat: downloadFormat.format)
         s.dropTargeted = showDrop
         s.miniOpen = mini.isOpen
         s.colorOpen = accent.panelOpen
