@@ -131,13 +131,13 @@ def handle(song, address, args, live_major=0):
         return refusal(e)
 
 
-Chord = collections.namedtuple("Chord", "bars velocity at pitches")
+Chord = collections.namedtuple("Chord", "bars velocity exact at pitches")
 
 
 def read_chord(args):
-    if len(args) < 4:
+    if len(args) < 5:
         raise Refused("The chord has no notes.")
-    chord = Chord(int(args[0]), int(args[1]), args[2], tuple(int(p) for p in args[3:]))
+    chord = Chord(int(args[0]), int(args[1]), bool(args[2]), args[3], tuple(int(p) for p in args[4:]))
     if chord.bars <= 0 or not all(0 <= p <= 127 for p in chord.pitches):
         raise Refused("The chord is not playable.")
     return chord
@@ -221,9 +221,7 @@ def selected_pitches(clip, start):
 
 
 def grow(clip, end):
-    if getattr(clip, "is_arrangement_clip", False):
-        return
-    if clip.end_marker < end:
+    if clip.end_marker < end and not getattr(clip, "is_arrangement_clip", False):
         clip.end_marker = end
     if clip.looping and clip.loop_end < end:
         clip.loop_end = end
@@ -241,8 +239,22 @@ def identity(thing):
     return None if thing is None else getattr(thing, "_live_ptr", id(thing))
 
 
+class Chain(object):
+    def __init__(self, clip, at):
+        self.clip, self.at, self.chords = identity(clip), at, []
+
+    def is_at(self, clip, at):
+        return bool(at) and (self.clip, self.at) == (identity(clip), at)
+
+    def end(self, clip):
+        there = set((n.pitch, round(n.start, 2)) for n in all_notes(clip))
+        self.chords = [c for c in self.chords if there.issuperset((p, round(c[0], 2)) for p in c[2])]
+        return max(c[1] for c in self.chords) if self.chords else None
+
+
 class ChordDesk(object):
     def __init__(self):
+        self._chain = Chain(None, None)
         self._held = 0
         self._far = None
         self._mark = None
@@ -268,11 +280,20 @@ class ChordDesk(object):
         clip = open_midi_clip(app, song)
         selected = selected_notes(clip)
         known = bool(selected or chord.at)
-        start = last_end(selected) if selected else beats_at(clip, chord.at) if known else past_everything(clip)
+        if chord.exact or not self._chain.is_at(clip, chord.at):
+            self._chain = Chain(clip, chord.at)
+        if selected:
+            start = last_end(selected)
+        elif known:
+            start = self._chain.end(clip)
+            start = beats_at(clip, chord.at) if start is None else start
+        else:
+            start = past_everything(clip)
 
         def work():
             end = write_notes(clip, chord, start)
             if known:
+                self._chain.chords.append((start, end, chord.pitches))
                 grow(clip, end)
 
         in_one_undo_step(song, work)

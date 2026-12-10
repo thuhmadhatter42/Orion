@@ -5,10 +5,10 @@ import unittest
 
 S = imp_script.load(os.path.join(os.path.dirname(os.path.abspath(__file__)),
                                  "../../Sources/Orion/Resources/BeatKeyAbleton.py"))
-BBM = [1, 96, u"", 58, 61, 65]
-GB = [1, 96, u"", 54, 58, 61]
-AB = [1, 96, u"", 56, 60, 63]
-DB = [1, 96, u"", 61, 65, 68]
+BBM = [1, 96, 0, u"", 58, 61, 65]
+GB = [1, 96, 0, u"", 54, 58, 61]
+AB = [1, 96, 0, u"", 56, 60, 63]
+DB = [1, 96, 0, u"", 61, 65, 68]
 ADDR = ("127.0.0.1", 50000)
 
 
@@ -207,13 +207,29 @@ class Place(unittest.TestCase):
     def test_the_chord_goes_there(self):
         for kind in (Clip, NewClip):
             r = Rig(kind(end=16.0))
-            self.assertEqual(r.ask("/beatkey/chord", [1, 96, u"2.3", 60]), ("/beatkey/added", [6.0]))
+            self.assertEqual(r.ask("/beatkey/chord", [1, 96, 0, u"2.3", 60]), ("/beatkey/added", [6.0]))
             self.assertEqual(r.starts(), [6.0])
+
+    def test_after_an_undo_the_next_chord_follows_what_is_left(self):
+        r = Rig(NewClip(end=16.0))
+        for pitch in (60, 64, 67):
+            r.ask("/beatkey/chord", [1, 96, 0, u"1", pitch])
+        r.song.undo()
+        r.clip.selected = []
+        self.assertEqual(r.ask("/beatkey/chord", [1, 96, 0, u"1", 72])[1], [8.0])
+        r.clip.notes, r.clip.selected = [], []
+        self.assertEqual(r.ask("/beatkey/chord", [1, 96, 0, u"1", 72])[1], [0.0])
+
+    def test_a_drop_lands_where_it_was_dropped(self):
+        r = Rig(NewClip(end=16.0))
+        r.ask("/beatkey/chord", [1, 96, 0, u"1", 60])
+        r.clip.selected = []
+        self.assertEqual(r.ask("/beatkey/chord", [1, 96, 1, u"1", 64])[1], [0.0])
 
     def test_selected_notes_come_first(self):
         r = Rig(Clip([note(60, 0.0, 1.0)]))
         r.clip.selected = list(r.clip.notes)
-        self.assertEqual(r.ask("/beatkey/chord", [1, 96, u"1", 64])[1], [1.0])
+        self.assertEqual(r.ask("/beatkey/chord", [1, 96, 0, u"1", 64])[1], [1.0])
 
 
 class Landing(unittest.TestCase):
@@ -262,11 +278,12 @@ class Progression(unittest.TestCase):
         r.paste(AB, 0.0)
         self.assertEqual(r.starts(), [0.0, 16.0, 20.0])
 
-    def test_an_arrangement_clip_keeps_its_length(self):
-        r = Rig(Clip(arrangement=True))
-        for c in (BBM, GB):
-            r.paste(c, 0.0)
-        self.assertEqual((r.starts(), r.clip.end_marker), ([0.0, 4.0], 4.0))
+    def test_an_arrangement_clip_keeps_its_length_and_loops_the_whole_progression(self):
+        for looping, loop_end in ((True, 8.0), (False, 4.0)):
+            r = Rig(Clip(arrangement=True, looping=looping))
+            for c in (BBM, GB):
+                r.paste(c, 0.0)
+            self.assertEqual((r.starts(), r.clip.end_marker, r.clip.loop_end), ([0.0, 4.0], 4.0, loop_end))
 
     def test_one_shot_clip_grows_by_its_end_marker(self):
         r = Rig(Clip(looping=False))
@@ -325,7 +342,7 @@ class Refusals(unittest.TestCase):
         self.assertEqual((r.song.open, r.song.history), (None, []))
 
     def test_bad_chords(self):
-        for bad in ([], [1, 96], [0, 96, u"", 60], [1, 96, u"", 200], ["y", 96, u"", 60]):
+        for bad in ([], [1, 96], [0, 96, 0, u"", 60], [1, 96, 0, u"", 200], ["y", 96, 0, u"", 60]):
             self.assertTrue(self.said(Rig(Clip()), bad))
 
 
@@ -395,7 +412,7 @@ class Surface(unittest.TestCase):
         self.assertEqual(d._sock.sent[0][0][0], "/beatkey/pong")
 
     def test_a_failure_is_logged_and_answered(self):
-        d = self.surface([S.osc_encode("/beatkey/chord", [1, 96, u""])], Clip())
+        d = self.surface([S.osc_encode("/beatkey/chord", [1, 96, 0, u""])], Clip())
         d.update_display()
         self.assertEqual(d._sock.sent, [(("/beatkey/error", [u"The chord has no notes."]), ADDR)])
         self.assertEqual(d.logged, [u"Beat Key: The chord has no notes."])

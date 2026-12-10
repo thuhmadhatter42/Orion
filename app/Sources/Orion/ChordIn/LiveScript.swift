@@ -36,8 +36,8 @@ struct LiveScript {
 
     func draw(_ on: Bool) throws { _ = try ask("/beatkey/draw", [.int(on ? 1 : 0)]) }
 
-    func put(_ chord: ClipChord, at place: String?) throws -> Put {
-        let head: [OSC.Arg] = [.int(Int32(max(1, chord.bars))), .int(Int32(ChordClip.velocity)), .string(place ?? "")]
+    func put(_ chord: ClipChord, at place: String?, exactly: Bool) throws -> Put {
+        let head: [OSC.Arg] = [.int(Int32(max(1, chord.bars))), .int(Int32(ChordClip.velocity)), .int(exactly ? 1 : 0), .string(place ?? "")]
         let r = try ask("/beatkey/chord", head + chord.notes.map { .int(Int32($0)) })
         return r.address == "/beatkey/staged" ? .staged : .added
     }

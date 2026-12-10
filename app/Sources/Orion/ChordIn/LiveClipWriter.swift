@@ -66,7 +66,7 @@ final class LiveClipWriter: ClipWriter {
     func write(_ chord: ClipChord, at drop: CGPoint?, app: AXNode, pid: pid_t) throws {
         let script = try LiveScript.of(pid: pid)
         if let drop { try click(drop, app: app, script: script) }
-        guard try script.put(chord, at: LiveRoll.place(in: app)) == .staged else { return }
+        guard try script.put(chord, at: LiveRoll.place(in: app), exactly: drop != nil) == .staged else { return }
         try press("Copy", in: app)
         Thread.sleep(forTimeInterval: 0.12)
         try script.unstage()

@@ -93,8 +93,8 @@ final class LiveClipWriterTests: XCTestCase {
         defer { shutdown(one, SHUT_RDWR); close(one); shutdown(two, SHUT_RDWR); close(two) }
         let script = try LiveScript.of(pid: 12, ports: 47_061...47_063)
         XCTAssertEqual(script.port, 47_062)
-        XCTAssertEqual(try script.put(ClipChord(notes: [61, 65, 68], bars: 2), at: "1.3"), .added)
-        XCTAssertEqual(asked, OSC.Message("/beatkey/chord", [.int(2), .int(Int32(ChordClip.velocity)), .string("1.3"), .int(61), .int(65), .int(68)]))
+        XCTAssertEqual(try script.put(ClipChord(notes: [61, 65, 68], bars: 2), at: "1.3", exactly: true), .added)
+        XCTAssertEqual(asked, OSC.Message("/beatkey/chord", [.int(2), .int(Int32(ChordClip.velocity)), .int(1), .string("1.3"), .int(61), .int(65), .int(68)]))
         XCTAssertThrowsError(try LiveScript.of(pid: 99, ports: 47_061...47_063))
     }
 
@@ -107,7 +107,7 @@ final class LiveClipWriterTests: XCTestCase {
     func testLivesRefusalIsPassedOnInItsOwnWords() throws {
         let fd = try serve(47_065) { m in m.address == "/beatkey/ping" ? self.pong(pid: 12) : OSC.Message("/beatkey/error", [.string("The open clip is audio.")]) }
         defer { shutdown(fd, SHUT_RDWR); close(fd) }
-        XCTAssertThrowsError(try LiveScript.of(pid: 12, ports: 47_065...47_065).put(ClipChord(notes: [60], bars: 1), at: nil)) {
+        XCTAssertThrowsError(try LiveScript.of(pid: 12, ports: 47_065...47_065).put(ClipChord(notes: [60], bars: 1), at: nil, exactly: false)) {
             XCTAssertEqual("\($0)", "The open clip is audio.")
         }
     }
