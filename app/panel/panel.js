@@ -10,11 +10,13 @@ const Panel = {
     $(".chords").innerHTML = each(s.chords, ([c, n], i) => `<button data-act="chord" class="${i ? "" : "home"}">${c}<small>${n}</small></button>`);
     $(".borrowed").innerHTML = each(s.borrowed, (b) => (b ? `<button data-act="chord">${b[0]}<small>${b[1]}</small></button>` : "<i></i>"));
     $(".shifts").innerHTML = each([...Array(13).keys()], (i) => `<button class="${i - 6 === s.shift ? "on" : ""}">${i > 6 ? "+" : i < 6 ? "−" : ""}${Math.abs(i - 6)}</button>`);
+    $(".bars").innerHTML = each("C D♭ D E♭ E F G♭ G A♭ A B♭ B".split(" "), (n, i) => `<div class="${s.pitches.includes(i) ? "in" : ""} ${s.root === i ? "root" : ""}"><em><i style="height:${s.heard[i]}%"></i></em><small>${n}</small></div>`);
     Panel.tips = s.tips;
     $(".wheel").innerHTML = wheel(s);
   },
   send(action, detail) {
     if (action === "advanced") $(".panel").classList.toggle("open");
+    if (action === "listen") $(".listen").textContent = $(".panel").classList.toggle("listening") ? "STOP" : "LISTEN";
     if (action === "help") Panel.helping = $("[data-act=help]").classList.toggle("on");
     dispatchEvent(new Event("resize"));
     window.webkit?.messageHandlers?.panel?.postMessage({ action, detail });
@@ -57,3 +59,4 @@ document.addEventListener("click", (e) => {
   if (b) Panel.send(b.dataset.act, e.target.textContent.trim());
 });
 document.addEventListener("mousemove", hover);
+$("nav input").addEventListener("input", (e) => document.documentElement.style.setProperty("--amber", e.target.value));
