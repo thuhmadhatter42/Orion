@@ -87,8 +87,6 @@ struct FaceTest {
             check(Int(idx) == want, "key \(k): core index \(idx), want \(want)")
         }
         check(KeyNames.all.count == 24 && Set(KeyNames.all).count == 24, "24 distinct key names")
-        for t in FaceTips.all { check(t.count <= FaceTips.maxBody, "tip over \(FaceTips.maxBody): \(t)") }
-        check(FaceTips.all == [FaceTips.source], "FaceTips holds only tips the face shows (the dead DOWNLOAD tip is gone)")
         // the plug-in's chord click copies with no sound, and its keyboard does not play: no help line says so
         for line in [HelpText.chords.body, HelpText.chordTip("C"), HelpText.chordHint(), HelpText.keyboard.body] {
             check(!line.lowercased().contains("play"), "plug-in help promises a sound: \(line)")
@@ -192,12 +190,6 @@ struct FaceTest {
         check(ps.result?.keyInUse?.name == "C", "the face's Result: key C (\(ps.result?.keyInUse?.name ?? "nil"))")
         check(!FaceSurface.plugin.showsFileControls && !FaceSurface.plugin.showsListen && !FaceSurface.plugin.showsSettings
               && !FaceSurface.plugin.showsMini, "hidden in a host: Open Audio + FIND, HOLD + LISTEN, SETTINGS, MINI")
-        // item 10 (Live 10: SOURCE "did not open"): a plug-in's SOURCE is no menu, so it draws no ▾, and a click
-        // shows the tip and logs it
-        check(!FaceSurface.plugin.sourceIsMenu && FaceSurface.app.sourceIsMenu, "SOURCE is a menu in the app only")
-        PluginFace.actions(face.model, settings: .shared).pickSource()
-        check(face.model.line?.text == FaceTips.source && logText(logDir).contains("face: SOURCE clicked; a plug-in hears its own track"),
-              "SOURCE click: tip \(face.model.line?.text ?? "nil") and its log line")
 
         // Advanced: the harmony column, the view wider, never taller
         let settings = FaceSettings.shared

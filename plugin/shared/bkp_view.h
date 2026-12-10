@@ -20,8 +20,8 @@
 
 #include "bkp.h"
 
-#define BKP_VIEW_W 358
-#define BKP_VIEW_H 525
+#define BKP_VIEW_W 357
+#define BKP_VIEW_H 557
 
 #ifdef __cplusplus
 extern "C" {

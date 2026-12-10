@@ -240,12 +240,12 @@ final class FaceSettings: ObservableObject {
 
     /// ADVANCED: the harmony column (the view grows wider, never taller, as the app's window does).
     @Published var advanced = false { didSet { save("advanced", advanced) } }
-    static let scales: ClosedRange<CGFloat> = 0.5...1
-    static let defaultScale: CGFloat = 0.7
+    static let scales: ClosedRange<CGFloat> = 0.6...1.3
+    static let defaultScale: CGFloat = 0.95
     static func clampScale(_ k: CGFloat) -> CGFloat {
         ((k * 100).rounded() / 100).clamped(to: scales)
     }
-    @Published var scale = FaceSettings.defaultScale { didSet { save("faceScale", Double(scale)) } }
+    @Published var scale = FaceSettings.defaultScale { didSet { save("panelScale", Double(scale)) } }
     /// HELP: hovering a control explains it.
     @Published var help = false { didSet { save("helpMode", help) } }
     /// Advanced mode's chord and MATCH TO choices.
@@ -273,7 +273,7 @@ final class FaceSettings: ObservableObject {
         defer { loading = false }
         guard let d = defaults else { return }
         advanced = d.bool(forKey: "advanced")
-        if let k = d.object(forKey: "faceScale") as? Double, k.isFinite { scale = FaceSettings.clampScale(CGFloat(k)) }
+        if let k = d.object(forKey: "panelScale") as? Double, k.isFinite { scale = FaceSettings.clampScale(CGFloat(k)) }
         help = d.bool(forKey: "helpMode")
         var p = HarmonyPrefs()
         if let q = d.string(forKey: "chordQuality").flatMap(ChordQuality.init(rawValue:)) { p.quality = q }

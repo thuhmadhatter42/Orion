@@ -1,20 +1,6 @@
 import AppKit
 import SwiftUI
 
-// The plug-in's face = the app window's face (overnight plan 2026-11-20 §3, J: "the plug-in looks like
-// the app window"). FaceplateFace (app/Sources/Orion/Face/) draws it; this file feeds it the instance's
-// reading as PocketState and wires PocketActions to the instance (bkp_view_*), the sends, DOWNLOAD,
-// COLOR, REPORT and the menus. What a host can't use is hidden by FaceSurface.plugin, never left dead:
-// page arrows / SHOW IN FINDER, Open Audio + FIND, HOLD, LISTEN, SETTINGS, MINI.
-
-/// Board Talk tips the plug-in adds (docs/BOARD-TALK.md: 60 characters at most). face_test checks them.
-enum FaceTips {
-    static let source = "The plug-in listens to its own track."
-    static let all = [source]
-    static let maxBody = 60
-}
-
-/// The root: the colour in the environment, the face at the plug-in's size.
 struct FaceRoot: View {
     @ObservedObject var model: FaceModel
     @ObservedObject var settings = FaceSettings.shared
@@ -24,9 +10,7 @@ struct FaceRoot: View {
         let size = FaceplateFace.pluginSize(advanced: s.advanced)
         FaceplateFace(state: s, picked: [], url: $model.url, fieldFocused: $model.fieldFocused,
                       pickFocused: $model.pickFocused, actions: PluginFace.actions(model, settings: settings))
-            .padding(.top, FaceplateFace.pluginTopInset)
             .frame(width: size.width, height: size.height)
-            .background(Theme.desk)
             .environment(\.palette, Palette(accent: settings.accent, highContrast: false))
             .environment(\.accent, settings.accent)
             .environment(\.highContrast, false)
@@ -37,11 +21,8 @@ struct FaceRoot: View {
 }
 
 enum PluginFace {
-    /// The song's identity as a reading's file (a pin belongs to the song it was made on).
     static func songFile(_ song: UInt64) -> URL { URL(fileURLWithPath: "/plugin-song-\(song)") }
 
-    /// The instance's reading as the face's Result: the detector's top 3 in Auto-Tune's spelling, the
-    /// BPM before the ×2 / ÷2 (the face applies the factor, as the app does), tuning, notes heard, pin.
     static func result(_ s: FaceState) -> Result? {
         guard s.alive, s.hasReading || s.pin != nil else { return nil }
         let keys = s.top.map { (KeyChoice.autoTuneName($0.name), $0.percent) }
@@ -56,8 +37,6 @@ enum PluginFace {
         return r
     }
 
-    /// The LCD for the instance's state. Amber two-line messages (the login readout's look) for the
-    /// states that are not a reading and not a failure.
     static func readout(_ s: FaceState, cycle: @escaping () -> Void) -> Readout {
         if !s.alive { return .error("THIS INSTANCE IS CLOSED", download: false, hint: "CLOSE THIS WINDOW AND OPEN IT AGAIN") }
         if !s.status.isEmpty { return .error(s.status, download: false, hint: "REPORT SENDS THE LOG") }
@@ -79,14 +58,11 @@ enum PluginFace {
         return .listening(status: "LISTENING · TRACK INPUT")
     }
 
-    /// The status line: a message just shown, else the instance's own state, else the MIDI route,
-    /// else the session tempo.
     static func status(_ m: FaceModel) -> FaceStatus? {
         if let l = m.line { return FaceStatus(text: l.text, kind: kind(l.kind), detail: l.detail) }
         let st = m.statusText
         if st.1 != .error, !m.state.bypass, let x = MidiOut.line(m.state) { return FaceStatus(text: x.text, kind: kind(x.kind), detail: x.detail) }
         if !st.0.isEmpty { return FaceStatus(text: st.0, kind: kind(st.1)) }
-        if let host = m.state.hostTempo { return FaceStatus(text: "Session \(PluginSend.bpmText(host))") }
         return nil
     }
 
@@ -101,7 +77,7 @@ enum PluginFace {
     static func state(_ m: FaceModel, settings: FaceSettings) -> PocketState {
         let s = m.state
         var p = PocketState()
-        p.surface = .plugin
+        p.surface = s.clips ? .suite : .plugin
         p.readout = readout(s, cycle: { m.setFactor(s.factor.next) })
         p.listening = s.alive && !s.bypass && !s.clips
         p.source = s.clips ? "AudioSuite selection" : "Track input"
@@ -120,13 +96,12 @@ enum PluginFace {
         p.help = settings.help
         p.colorOpen = m.colorOpen
         p.status = status(m)
+        p.sessionTempo = s.hostTempo.map(PluginSend.bpmText)
         if m.downloadMenuOpen {
             p.downloadMenu = DownloadMenu(history: settings.placements.picks, canImport: m.hostIsProTools)
         }
         return p
     }
-
-    // MARK: the controls
 
     static func actions(_ m: FaceModel, settings: FaceSettings) -> PocketActions {
         var a = PocketActions()
@@ -137,10 +112,6 @@ enum PluginFace {
         a.closeDownloadMenu = { m.downloadMenuOpen = false }
         a.openLogin = { m.show("Log in to YouTube from the Beat Key app.", kind: .info) }
         a.newSong = { m.newSong() }
-        a.pickSource = {
-            FaceLog.line(m.token, "face: SOURCE clicked; a plug-in hears its own track (no menu), tip shown")
-            m.show(FaceTips.source, kind: .info)
-        }
         a.manualMenu = {
             menu("MANUAL", token: m.token, KeyNames.all.map { k in (k, m.state.pin == k, { m.togglePin(k) }) }
                  + (m.state.pin != nil ? [("Unpin", false, { m.unpin() })] : []))
@@ -202,9 +173,6 @@ enum PluginFace {
         return a
     }
 
-    /// A pop-up menu at the mouse (a plug-in has no menu bar of its own). Blocks until it closes. Logs the
-    /// open (where, in which window) and the close (the pick, or none), so plugin.log shows whether a host
-    /// let the menu up (item 10: MANUAL did not open in Live 10's plug-in window; not reproducible here).
     static func menu(_ name: String, token: UInt64, _ items: [(String, Bool, () -> Void)], swatches: [Accent]? = nil) {
         guard !items.isEmpty else {
             FaceLog.line(token, "face: \(name) menu has nothing to list; beep")
@@ -251,7 +219,6 @@ extension FaceModel {
         if !FaceHouse.open(page: name, title: title, token: token) { show("\(title) missing. Reinstall Beat Key.", kind: .error) }
     }
 
-    /// Pins `name` (a top-3 or wheel click; the face clears with clearPin).
     func pin(_ name: String) {
         guard state.pin != name else { return }
         togglePin(name)
