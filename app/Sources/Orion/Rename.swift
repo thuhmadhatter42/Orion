@@ -58,9 +58,9 @@ struct RenameItem: Equatable {
     /// What the name carries for `r` right now: the key in use (the pin, else the detector's #1,
     /// `Result.keyInUse`) then the other keys as Auto-Tune spells them, and the BPM as shown (the
     /// analyzer's own text at x1, the half / double of it otherwise). nil = nothing to tag: no BPM,
-    /// no key, a read error, or Beat Key's own tag already there.
-    static func make(_ r: Result, choice: KeyChoice?, factor: TempoFactor = .one) -> RenameItem? {
-        guard let bpm = r.bpm, r.readError == nil, !r.tagged, !r.keys.isEmpty else { return nil }
+    /// no key, a read error, or Beat Key's own tag already there (unless `retag`: the clip is being re-read to replace its tag).
+    static func make(_ r: Result, choice: KeyChoice?, factor: TempoFactor = .one, retag: Bool = false) -> RenameItem? {
+        guard let bpm = r.bpm, r.readError == nil, retag || !r.tagged, !r.keys.isEmpty else { return nil }
         let shown = r.respelled(choice: choice)
         guard let first = shown.keyInUse?.name else { return nil }
         let firstClass = KeyNames.parse(first)

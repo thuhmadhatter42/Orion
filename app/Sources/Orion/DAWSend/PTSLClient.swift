@@ -190,7 +190,7 @@ final class PTSLClient {
 
     // PTSL CommandId values (PTSL.proto, SDK 2026.04).
     enum Command: Int {
-        case importData = 2, exportClipsAsFiles = 10, getSessionSampleRate = 35, getSessionName = 42, getSessionPath = 43, getPTSLVersion = 55
+        case importData = 2, exportClipsAsFiles = 10, getSessionSampleRate = 35, getSessionName = 42, getSessionPath = 43, getPTSLVersion = 55, renameTargetClip = 63
         case registerConnection = 70, getTimeAsType = 118, getEditSelection = 131
         var name: String { "\(self)" }
     }
