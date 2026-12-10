@@ -1,26 +1,64 @@
 import Foundation
 
-/// Pro Tools over PTSL (gRPC, 127.0.0.1:31416).
-/// Send: PTSL 2026.4 has no command that sets the tempo or key rulers (every CommandId in the
-/// SDK's PTSL.proto was checked), so tempo and key go in through Accessibility (the Tempo Change
-/// and Key Change dialogs), and the tempo is read back over PTSL. No MIDI-file fallback.
-/// Analyze Selection: CId_ExportClipsAsFiles writes the selected clip(s) to a temp folder as WAV,
-/// and those files are analysed like any other.
 struct ProToolsDriver: DAWDriver {
     let daw = DAW.proTools
     var port: UInt16 = PTSLClient.port
 
     func send(_ p: SendPayload) throws -> String {
-        // Accessibility (Tempo Change / Key Change dialogs, AXRoutes.swift), tempo read back over PTSL.
         try AXDAWDriver.sendAX(.proTools, p, readBack: { try? sessionTempo() })
     }
 
+    static let clipRenameMinimum = (major: 2023, minor: 3)
+
     func selectionAudio() throws -> [URL] {
         let c = try connect()
+        return try exportSelection(c, to: try ProToolsDriver.makeExportFolder(), duplicates: "RDNBy_AutoRenaming")
+    }
+
+    func nameClips(read: (URL) -> FileReading) throws -> ClipRename.Report {
+        let c = try connect()
+        try requireClipRename(c)
+        let dir = try ProToolsDriver.makeExportFolder()
+        defer { try? FileManager.default.removeItem(at: dir) }
+        let files = try exportSelection(c, to: dir, duplicates: "RDNBy_ReplacingWithNewFiles")
+        return ClipRename.run(files: files, read: read) { clip, new in
+            do { try c.call(.renameTargetClip, ProToolsDriver.renameBody(clip: clip, to: new)) }
+            catch let PTSLClient.Failure.failed(_, e) { throw DAWError(PTSLClient.errorText(e)) }
+        }
+    }
+
+    static func renameBody(clip: String, to new: String) -> [String: Any] {
+        ["clip_name": clip, "new_name": new, "rename_file": false]
+    }
+
+    static func versionRefusal(major: Int, minor: Int) -> String? {
+        let need = clipRenameMinimum
+        guard (major, minor) < (need.major, need.minor) else { return nil }
+        return "Name Clips needs Pro Tools \(need.major).\(need.minor) or newer. This Pro Tools speaks PTSL \(major).\(minor)."
+    }
+
+    private func requireClipRename(_ c: PTSLClient) throws {
+        let v: [String: Any]
+        do { v = try c.call(.getPTSLVersion) }
+        catch PTSLClient.Failure.failed {
+            let need = ProToolsDriver.clipRenameMinimum
+            throw DAWError("Name Clips needs Pro Tools \(need.major).\(need.minor) or newer. This Pro Tools did not answer the version question.")
+        }
+        guard let major = v["version"] as? Int, let minor = v["version_minor"] as? Int else {
+            throw DAWError("Pro Tools did not say which PTSL version it speaks.")
+        }
+        if let why = ProToolsDriver.versionRefusal(major: major, minor: minor) { throw DAWError(why) }
+    }
+
+    private static func makeExportFolder() throws -> URL {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("BeatKey-PT-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    private func exportSelection(_ c: PTSLClient, to dir: URL, duplicates: String) throws -> [URL] {
         do {
-            try c.call(.exportClipsAsFiles, ProToolsDriver.exportBody(dir))
+            try c.call(.exportClipsAsFiles, ProToolsDriver.exportBody(dir, duplicates: duplicates))
         } catch let PTSLClient.Failure.failed(_, e) {
             throw DAWError("Select a clip in the Pro Tools Edit window first (\(PTSLClient.errorText(e))).")
         }
@@ -29,10 +67,10 @@ struct ProToolsDriver: DAWDriver {
         return files
     }
 
-    static func exportBody(_ dir: URL) -> [String: Any] {
+    static func exportBody(_ dir: URL, duplicates: String = "RDNBy_AutoRenaming") -> [String: Any] {
         ["file_path": dir.path.hasSuffix("/") ? dir.path : dir.path + "/",
          "format": "EFormat_Interleaved", "file_type": "EFType_WAV", "bit_depth": "BDepth_24",
-         "duplicate_names": "RDNBy_AutoRenaming", "enforce_avid_compatibility": false]
+         "duplicate_names": duplicates, "enforce_avid_compatibility": false]
     }
 
     static func audioFiles(in dir: URL) -> [URL] {
