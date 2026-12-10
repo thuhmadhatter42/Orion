@@ -57,6 +57,7 @@ extension HelpText {
     static let settingsChannel = HelpTip(title: "CHANNEL", body: "Interface channel to read, or all.")
     static let settingsStartOver = HelpTip(title: "START OVER AFTER", body: "Silence length that ends a song.")
     static let settingsRename = HelpTip(title: "FILE NAMES", body: "Add key + BPM to names. Pro Tools session files: asks first.")
+    static let settingsDownloadFormat = HelpTip(title: "DOWNLOAD FORMAT", body: "File type DOWNLOAD saves. Plug-in downloads follow it.")
     static let settingsOpenAtLogin = HelpTip(title: "OPEN AT LOGIN", body: "Start Beat Key at login.")
     static let settingsShortcuts = HelpTip(title: "SHORTCUTS", body: "Quick Keys: every shortcut. Click one, type new keys.")
 
@@ -95,7 +96,7 @@ extension HelpText {
                     tips: [readout, bpm, tempoFactor, keyDial, confidence, topKeys, manual, manualReset, keyboard, scale,
                            tuning, camelot, fileLine, showInFinder, prevFile, nextFile, status]),
         HelpSection(title: "Window and pocket: getting audio in",
-                    tips: [linkField, download, login, openAudio, findKey, source, listen, hold, reset]),
+                    tips: [linkField, downloadFormat, download, login, openAudio, findKey, source, listen, hold, reset]),
         HelpSection(title: "Window and pocket: sending", tips: [sendDAW, autoTune, exportMidi]),
         HelpSection(title: "Menu bar pocket only", tips: [dropZone, openWindow]),
         HelpSection(title: "Footer", tips: [recent, settings, color, report, advanced, help]),
@@ -103,7 +104,7 @@ extension HelpText {
                     tips: [pitchToFit, keyWheel, notesHeard, chords, quality, voicing, bars, borrowed, matchTo, matchShift, mini]),
         HelpSection(title: "Beat Key Mini", tips: [miniPanel, miniSound]),
         HelpSection(title: "Settings",
-                    tips: [settingsHighContrast, settingsListenTo, settingsChannel, settingsStartOver, settingsRename, settingsOpenAtLogin,
+                    tips: [settingsHighContrast, settingsListenTo, settingsChannel, settingsStartOver, settingsRename, settingsDownloadFormat, settingsOpenAtLogin,
                            settingsShortcuts]),
         HelpSection(title: "Permissions guide",
                     tips: [permissionGuide, permissionScreen, permissionMicrophone, permissionAccessibility]),

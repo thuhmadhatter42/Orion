@@ -327,6 +327,13 @@ extension PocketActions {
             NSApp.keyWindow?.makeFirstResponder(nil)
         }
         a.download = download
+        a.pickFormat = {
+            let now = DownloadFormatSettings.shared.format
+            log("download format menu")
+            PopupMenu.show(DownloadFormat.allCases.map { f in
+                PopupMenu.Item(title: f.menuTitle, checked: f == now) { DownloadFormatSettings.shared.set(f, from: surface) }
+            })
+        }
         a.pasteAndDownload = { link in log("paste + download from the clipboard"); model.url = link; download() }
         // the window's LOG IN TO YOUTUBE cap runs the login (one login path); the window overrides this
         a.openLogin = { log("log in: to the window"); close(); StatusItemController.bringWindowForward() }
@@ -546,7 +553,8 @@ extension PocketState {
     @MainActor
     static func make(engine: Engine, model: FaceplateModel, live: LiveController, tuning: TuningSettings,
                      recents: RecentStore, display: DisplaySettings, shortcuts: ShortcutStore, extras: PocketExtras,
-                     spelling: SpellingSettings, daw: String?, help: HelpSettings = .shared) -> PocketState {
+                     spelling: SpellingSettings, daw: String?, help: HelpSettings = .shared,
+                     downloadFormat: DownloadFormat = DownloadFormatSettings.shared.format) -> PocketState {
         var s = PocketState()
         s.readout = Faceplate.readout(engine.state, live: live.state, liveSource: live.sourceName, page: model.pager,
                                       factor: model.tempoFactor, lastAction: model.lastAction, note: engine.note,
@@ -568,6 +576,7 @@ extension PocketState {
         s.advanced = display.advanced
         s.harmony = HarmonyPrefs(display)
         s.help = help.isOn
+        s.downloadFormat = downloadFormat
         return s
     }
 }

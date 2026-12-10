@@ -131,8 +131,9 @@ struct Downloader {
     let deno: URL?
     /// The folder the file lands in (Doctor.downloadsFolder: ORION_DOWNLOADS or ~/Downloads).
     let downloads: URL
-    /// The environment yt-dlp runs in: PATH finds the bundled ffmpeg for --extract-audio.
     let environment: [String: String]
+    let converter: AudioConverting
+    var format: DownloadFormat = .standard
     /// Seconds per yt-dlp call.
     var timeout: TimeInterval = Downloader.defaultTimeout
     var runner: ToolRunner = SpawnRunner()
@@ -146,8 +147,11 @@ struct Downloader {
         let yt = fm.isExecutableFile(atPath: rt.ytdlp.path) ? rt.ytdlp : rt.bundledYtDlp
         let deno = rt.hasJSRuntime && fm.isExecutableFile(atPath: rt.deno.path) ? rt.deno : nil
         let timeout = env["ORION_YTDLP_TIMEOUT"].flatMap(Double.init) ?? defaultTimeout
+        let converter = AudioConverter(ffmpeg: rt.binDir.appendingPathComponent("ffmpeg"),
+                                       ffprobe: rt.binDir.appendingPathComponent("ffprobe"), environment: rt.environment)
         return Downloader(ytdlp: yt, deno: deno, downloads: Doctor.downloadsFolder(env: env),
-                          environment: rt.environment, timeout: timeout)
+                          environment: rt.environment, converter: converter, format: DownloadFormatSettings.saved(),
+                          timeout: timeout)
     }
 
     // MARK: the pieces (pure)
@@ -159,6 +163,12 @@ struct Downloader {
         return [["--extractor-args", "youtube:player_client=android"],
                 ["--extractor-args", "youtube:player_client=web"],
                 []]
+    }
+
+    static func downloadArgs(template: String, coverTemplate: String) -> [String] {
+        ["-f", "bestaudio/best", "-o", coverTemplate, "-o", template, "--no-playlist", "--quiet", "--no-progress",
+         "--write-thumbnail", "--convert-thumbnails", "jpg",
+         "--print", "after_move:filepath", "--print", "%(format_id)s", "--print", "%(abr)s"]
     }
 
     var jsRuntimeArgs: [String] { deno.map { ["--js-runtimes", "deno:\($0.path)"] } ?? [] }
@@ -298,29 +308,47 @@ struct Downloader {
                 metaErr = Downloader.lines(meta)
                 continue
             }
-            let title = Downloader.safeName((info["title"] as? String).flatMap { $0.isEmpty ? nil : $0 } ?? "audio")
-            let template = downloads.appendingPathComponent("\(title).%(ext)s").path
+            let rawTitle = (info["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+            let title = Downloader.safeName(rawTitle ?? "audio")
+            let sourceStem = "\(title).source"
+            let template = downloads.appendingPathComponent("\(sourceStem).%(ext)s").path
+            let coverTemplate = "thumbnail:" + template
             reachedDownload = true
-            let dl = runner.run(ytdlp, ["-f", "bestaudio/best", "-o", template, "--no-playlist", "--quiet", "--no-progress",
-                                        "--extract-audio", "--audio-format", "mp3", "--audio-quality", "0",
-                                        "--print", "after_move:filepath", "--print", "%(format_id)s", "--print", "%(abr)s"]
-                                + extra + [url], environment: environment, timeout: timeout)
+            let dl = runner.run(ytdlp, Downloader.downloadArgs(template: template, coverTemplate: coverTemplate) + extra + [url],
+                                environment: environment, timeout: timeout)
             runs.append(dl)
             guard let dcode = dl.code else { return .failure(Downloader.timeoutMessage) }
             guard dcode == 0 else { downloadErr = Downloader.lines(dl); continue }
             // exit 0 = success; the path from --print, else the newest "<title>.*" in the folder
             let printed = dl.out.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
-            if !printed.isEmpty, FileManager.default.fileExists(atPath: printed) { return .success(URL(fileURLWithPath: printed)) }
             let fm = FileManager.default
+            var sourceFile: URL?
+            if !printed.isEmpty, fm.fileExists(atPath: printed) { sourceFile = URL(fileURLWithPath: printed) }
             let matches = ((try? fm.contentsOfDirectory(at: downloads, includingPropertiesForKeys: [.contentModificationDateKey])) ?? [])
-                .filter { $0.lastPathComponent.hasPrefix(title + ".") }
+                .filter { $0.lastPathComponent.hasPrefix(sourceStem + ".") && $0.pathExtension != "jpg" }
                 .sorted {
                     let a = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                     let b = (try? $1.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
                     return a > b
                 }
-            if let m = matches.first { return .success(m) }
-            return nil
+            guard let src = sourceFile ?? matches.first else {
+                AppLog.log("ERROR download: yt-dlp exited 0 but left no file for \(sourceStem)")
+                return nil
+            }
+            let cover = downloads.appendingPathComponent("\(sourceStem).jpg")
+            let hasCover = fm.fileExists(atPath: cover.path)
+            defer {
+                try? fm.removeItem(at: src)
+                try? fm.removeItem(at: cover)
+            }
+            let out = downloads.appendingPathComponent("\(title).\(format.ext)")
+            let artist = [info["artist"], info["creator"], info["uploader"], info["channel"]]
+                .compactMap { $0 as? String }.first { !$0.isEmpty }
+            if let why = converter.convert(src, to: out, format: format, tags: AudioTags(title: rawTitle, artist: artist),
+                                           cover: hasCover ? cover : nil) {
+                return .failure(why)
+            }
+            return .success(out)
         }
         // a strategy that got as far as the download has the more useful error
         errs = reachedDownload ? downloadErr : metaErr

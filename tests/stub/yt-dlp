@@ -97,9 +97,9 @@ if [ "$MODE" = "fail-download" ]; then
   exit 1
 fi
 
-# Download: the template minus its .%(ext)s suffix, plus .mp3
+extract=0; for a in "$@"; do [ "$a" = "--extract-audio" ] && extract=1; done
 base="${out%.%(ext)s}"
-dest="$base.mp3"
+if [ $extract = 1 ]; then dest="$base.mp3"; else dest="$base.${STUB_EXT:-wav}"; fi
 cp "$STUB_AUDIO" "$dest"
 echo "$dest"
 echo "251"

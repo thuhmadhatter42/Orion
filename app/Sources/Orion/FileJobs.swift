@@ -95,17 +95,21 @@ protocol FileJobs: AnyObject {
 final class CoreFileJobs: FileJobs {
     private let reader: () -> FileReader
     private let downloader: () -> Downloader
+    private let tagger: () -> AudioConverting
     /// One job at a time, off the main thread.
     private let queue = DispatchQueue(label: "com.jshriver.orion.files", qos: .userInitiated)
 
     init(runtime: Runtime) {
         reader = { FileReader(binDir: runtime.binDir) }
         downloader = { Downloader.appDefault(runtime) }
+        tagger = { Downloader.appDefault(runtime).converter }
     }
 
-    init(reader: @escaping () -> FileReader, downloader: (() -> Downloader)? = nil) {
+    init(reader: @escaping () -> FileReader, downloader: (() -> Downloader)? = nil, tagger: (() -> AudioConverting)? = nil) {
         self.reader = reader
-        self.downloader = downloader ?? { Downloader.appDefault(.appDefault()) }
+        let make = downloader ?? { Downloader.appDefault(.appDefault()) }
+        self.downloader = make
+        self.tagger = tagger ?? { make().converter }
     }
 
     func download(_ url: String, cookiesFile: URL?, onEvent: @escaping (Event) -> Void, onExit: @escaping (Int32) -> Void) {
@@ -161,6 +165,12 @@ final class CoreFileJobs: FileJobs {
             }
             var final = file
             if let bpm = r.bpm {
+                if let format = DownloadFormat(rawValue: file.pathExtension.lowercased()) {
+                    let tags = AudioTags(bpm: r.bpmExact.map { String($0) } ?? bpm, key: r.keys.first?.0)
+                    if !self.tagger().retag(file, format: format, tags: tags) {
+                        AppLog.log("tag: \(file.lastPathComponent) keeps its title and artist only")
+                    }
+                }
                 onEvent(.stage("renaming"))
                 do {
                     final = try FileTag.rename(file, bpm: bpm, keys: r.keys.map { $0.0 }, overwrite: true)

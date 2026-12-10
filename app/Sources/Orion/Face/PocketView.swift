@@ -53,6 +53,7 @@ struct PocketActions {
     var pinKey: (_ key: String, _ result: Result, _ source: ManualKeySource) -> Void = { _, _, _ in }
     var clearPin: (_ result: Result?, _ source: ManualKeySource) -> Void = { _, _ in }
     /// The DOWNLOAD menu's pick (nil = Save Only), and closing it without a pick.
+    var pickFormat: () -> Void = {}
     var pickPlacement: (DownloadPlacement?) -> Void = { _ in }
     var closeDownloadMenu: () -> Void = {}
     /// EXPORT MIDI's drag-out (the plug-in's; nil = a click only).
@@ -208,6 +209,19 @@ extension PocketState {
     var downloadTitle: String { PocketState.downloadTitle(url: url, needsLogin: needsLogin) }
 }
 
+/// The file type DOWNLOAD saves (MP3, WAV, M4A, AIFF): the LCD's menu chip; a click opens the list.
+struct DownloadFormatChip: View {
+    let state: PocketState
+    let action: () -> Void
+    var body: some View {
+        ChipMenuButton(title: state.downloadFormat.title, enabled: !state.busy, tracked: true, action: action)
+            .nativeHelp("File type DOWNLOAD saves: \(state.downloadFormat.spoken). Click to change")
+            .accessibility(label: Text("Download format \(state.downloadFormat.spoken)"))
+            .accessibility(hint: Text("Opens a menu: MP3, WAV, M4A or AIFF"))
+            .helpTip(HelpText.downloadFormat)
+    }
+}
+
 /// DOWNLOAD / PASTE + DOWNLOAD: lit for a typed link or, with the field empty, a link on the
 /// clipboard; dim when there is neither (a press beeps and logs).
 struct DownloadCap: View {
@@ -229,13 +243,13 @@ struct DownloadCap: View {
 
     private var help: String {
         if state.needsLogin { return "Log in to YouTube" }
-        if !state.fieldEmpty { return "Download the link as an MP3 and read its BPM and key" }
+        if !state.fieldEmpty { return "Download the link as \(state.downloadFormat.spoken) and read its BPM and key" }
         if let link = state.clipboardLink { return "Paste \(PocketText.shortLink(link)) and download it" }
         return "Copy a YouTube link, or type one in the field"
     }
     private var hint: String {
         if state.needsLogin { return "Opens the YouTube login" }
-        if !state.fieldEmpty { return "Downloads the link as an MP3 into Downloads and reads its BPM and key" }
+        if !state.fieldEmpty { return "Downloads the link as \(state.downloadFormat.spoken) into Downloads and reads its BPM and key" }
         return state.clipboardLink == nil ? "Copy a YouTube link first"
                                           : "Pastes the link on the clipboard, downloads it and reads its BPM and key"
     }

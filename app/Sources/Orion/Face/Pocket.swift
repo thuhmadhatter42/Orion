@@ -77,6 +77,7 @@ struct PocketState {
     var status: FaceStatus? = nil
     /// The DOWNLOAD menu, open (nil = closed). The plug-in's: where the beat goes in Pro Tools.
     var downloadMenu: DownloadMenu? = nil
+    var downloadFormat = DownloadFormat.standard
     /// The pinned key on the reading shown (`result.pin`: one state, not a copy); nil = detection.
     var manualKey: ManualKey? { result?.pin }
 
