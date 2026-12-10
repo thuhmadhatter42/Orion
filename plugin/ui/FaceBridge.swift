@@ -43,47 +43,116 @@ public func bkp_face_failure(_ source: UnsafePointer<CChar>?, _ line: UnsafePoin
 /// The face's size now (ADVANCED widens it), for the shims' getSize (bkp_view.h). Main thread.
 @_cdecl("bkp_face_size")
 public func bkp_face_size(_ w: UnsafeMutablePointer<Int32>?, _ h: UnsafeMutablePointer<Int32>?) {
-    let s = FaceplateFace.pluginSize(advanced: FaceSettings.shared.advanced)
+    let s = FaceHostView.size
     w?.pointee = Int32(s.width.rounded())
     h?.pointee = Int32(s.height.rounded())
 }
 
-/// The face's root NSView: the app window's face at FaceplateFace.pluginSize, dark. ADVANCED changes
-/// its width; the shims follow the frame (VST3 resizeView, AAX SetViewSize; AU hosts watch the frame).
-final class FaceHostView: NSHostingView<FaceRoot> {
+final class FaceHostView: NSView {
     let model: FaceModel
+    let face: NSHostingView<FaceRoot>
+    private let grip = FaceGrip()
     private var sizeWatch: AnyCancellable?
 
     init(token: UInt64) {
         model = FaceModel(token: token)
-        super.init(rootView: FaceRoot(model: model))
-        frame = NSRect(origin: .zero, size: FaceHostView.size)
+        face = NSHostingView(rootView: FaceRoot(model: model))
+        super.init(frame: NSRect(origin: .zero, size: FaceHostView.size))
         appearance = NSAppearance(named: .darkAqua)
         postsFrameChangedNotifications = true
-        sizeWatch = FaceSettings.shared.$advanced.dropFirst().receive(on: RunLoop.main).sink { [weak self] adv in
-            let s = FaceplateFace.pluginSize(advanced: adv)
-            self?.setFrameSize(s)
-            self?.invalidateIntrinsicContentSize()
-            FaceLog.line(token, "face: advanced \(adv ? "on" : "off"); size \(Int(s.width)) x \(Int(s.height))")
-        }
+        grip.onEnd = { FaceLog.line(token, "face: resized to \(Int((FaceSettings.shared.scale * 100).rounded()))%; size \(FaceHostView.sizeText)") }
+        addSubview(face)
+        addSubview(grip)
+        fit()
+        let settings = FaceSettings.shared
+        sizeWatch = settings.$advanced.removeDuplicates().map { _ in true }
+            .merge(with: settings.$scale.removeDuplicates().map { _ in false })
+            .dropFirst(2).receive(on: DispatchQueue.main).sink { [weak self] advancedChanged in
+                self?.follow()
+                if advancedChanged {
+                    FaceLog.line(token, "face: advanced \(settings.advanced ? "on" : "off"); size \(FaceHostView.sizeText)")
+                }
+            }
     }
-
-    static var size: CGSize { FaceplateFace.pluginSize(advanced: FaceSettings.shared.advanced) }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
-    required init(rootView: FaceRoot) {
-        model = rootView.model
-        super.init(rootView: rootView)
+    static var fullSize: CGSize { FaceplateFace.pluginSize(advanced: FaceSettings.shared.advanced) }
+    static var size: CGSize {
+        let s = fullSize, k = FaceSettings.shared.scale
+        return CGSize(width: (s.width * k).rounded(), height: (s.height * k).rounded())
+    }
+    static var sizeText: String { "\(Int(size.width)) x \(Int(size.height))" }
+
+    override var isFlipped: Bool { true }
+    override var intrinsicContentSize: NSSize { FaceHostView.size }
+
+    private func follow() {
+        setFrameSize(FaceHostView.size)
+        fit()
+        invalidateIntrinsicContentSize()
     }
 
-    override var intrinsicContentSize: NSSize { FaceHostView.size }
+    override func setFrameSize(_ newSize: NSSize) {
+        super.setFrameSize(newSize)
+        fit()
+    }
+
+    private func fit() {
+        face.frame = bounds
+        grip.frame = NSRect(x: bounds.width - FaceGrip.side, y: bounds.height - FaceGrip.side, width: FaceGrip.side, height: FaceGrip.side)
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        // poll only while on screen; a hidden editor costs nothing
         if window != nil { model.start() } else { model.stop() }
+    }
+}
+
+final class FaceGrip: NSView {
+    static let side: CGFloat = 16
+    var onEnd: (() -> Void)?
+    private var start: (mouse: NSPoint, scale: CGFloat)?
+
+    override var isFlipped: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        let w = bounds.width, unit = w / FaceGrip.side
+        let lines = NSBezierPath()
+        for k in [4, 8, 12] as [CGFloat] {
+            lines.move(to: NSPoint(x: w - 2 * unit, y: w - k * unit))
+            lines.line(to: NSPoint(x: w - k * unit, y: w - 2 * unit))
+        }
+        lines.lineWidth = unit
+        NSColor(white: 1, alpha: 0.45).setStroke()
+        lines.stroke()
+    }
+
+    override func resetCursorRects() {
+        if #available(macOS 15.0, *) { addCursorRect(bounds, cursor: .frameResize(position: .bottomRight, directions: .all)) }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        start = (NSEvent.mouseLocation, FaceSettings.shared.scale)
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let start else { return }
+        let at = NSEvent.mouseLocation
+        FaceSettings.shared.scale = FaceGrip.scale(from: start.scale, dx: at.x - start.mouse.x, dy: start.mouse.y - at.y, full: FaceHostView.fullSize)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if let start, start.scale != FaceSettings.shared.scale { onEnd?() }
+        start = nil
+    }
+
+    static func scale(from k: CGFloat, dx: CGFloat, dy: CGFloat, full: CGSize) -> CGFloat {
+        let moved = (dx * full.width + dy * full.height) / (full.width * full.width + full.height * full.height)
+        return FaceSettings.clampScale(k + moved)
     }
 }
 

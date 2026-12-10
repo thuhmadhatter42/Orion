@@ -240,6 +240,12 @@ final class FaceSettings: ObservableObject {
 
     /// ADVANCED: the harmony column (the view grows wider, never taller, as the app's window does).
     @Published var advanced = false { didSet { save("advanced", advanced) } }
+    static let scales: ClosedRange<CGFloat> = 0.5...1
+    static let defaultScale: CGFloat = 0.7
+    static func clampScale(_ k: CGFloat) -> CGFloat {
+        ((k * 100).rounded() / 100).clamped(to: scales)
+    }
+    @Published var scale = FaceSettings.defaultScale { didSet { save("faceScale", Double(scale)) } }
     /// HELP: hovering a control explains it.
     @Published var help = false { didSet { save("helpMode", help) } }
     /// Advanced mode's chord and MATCH TO choices.
@@ -267,6 +273,7 @@ final class FaceSettings: ObservableObject {
         defer { loading = false }
         guard let d = defaults else { return }
         advanced = d.bool(forKey: "advanced")
+        if let k = d.object(forKey: "faceScale") as? Double, k.isFinite { scale = FaceSettings.clampScale(CGFloat(k)) }
         help = d.bool(forKey: "helpMode")
         var p = HarmonyPrefs()
         if let q = d.string(forKey: "chordQuality").flatMap(ChordQuality.init(rawValue:)) { p.quality = q }
@@ -286,4 +293,8 @@ final class FaceSettings: ObservableObject {
         d.insert(path, at: 0)
         downloads = Array(d.prefix(FaceSettings.downloadLimit))
     }
+}
+
+private extension CGFloat {
+    func clamped(to r: ClosedRange<CGFloat>) -> CGFloat { Swift.min(Swift.max(self, r.lowerBound), r.upperBound) }
 }

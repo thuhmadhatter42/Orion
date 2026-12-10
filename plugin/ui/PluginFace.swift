@@ -31,6 +31,8 @@ struct FaceRoot: View {
             .environment(\.accent, settings.accent)
             .environment(\.highContrast, false)
             .preferredColorScheme(.dark)
+            .scaleEffect(settings.scale, anchor: .topLeading)
+            .frame(width: (size.width * settings.scale).rounded(), height: (size.height * settings.scale).rounded(), alignment: .topLeading)
     }
 }
 

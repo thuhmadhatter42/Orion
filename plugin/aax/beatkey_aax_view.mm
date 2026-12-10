@@ -58,7 +58,6 @@ protected:
 		}
 		[mView setFrameOrigin:NSMakePoint(0, 0)];
 		[parent addSubview:mView];
-		// ADVANCED on / off resizes the face: Pro Tools' window follows (AAX_IViewContainer::SetViewSize)
 		mObserver = [[NSNotificationCenter defaultCenter] addObserverForName:NSViewFrameDidChangeNotification
 		                                                             object:mView
 		                                                              queue:nil

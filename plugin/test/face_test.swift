@@ -40,7 +40,7 @@ func spin(_ secs: Double, until: () -> Bool = { false }) {
     if #available(macOS 13.0, *), let face = view as? FaceHostView {
         Pocket.snapshot = true   // the link field is AppKit: offscreen renders draw its stand-in (as the app's tests)
         defer { Pocket.snapshot = false }
-        let r = ImageRenderer(content: face.rootView.environment(\.colorScheme, .dark))
+        let r = ImageRenderer(content: face.face.rootView.environment(\.colorScheme, .dark))
         r.scale = 2
         if let cg = r.cgImage, let png = NSBitmapImageRep(cgImage: cg).representation(using: .png, properties: [:]) {
             do { try png.write(to: URL(fileURLWithPath: path)) } catch { check(false, "write \(path): \(error)") }
@@ -182,7 +182,10 @@ struct FaceTest {
         check(face.model.state.pin == nil, "unpin")
 
         // the face is the app window's: its size, the plug-in's hidden controls
-        let def = FaceplateFace.pluginSize(advanced: false)
+        let full = FaceplateFace.pluginSize(advanced: false)
+        let def = FaceHostView.size
+        check(FaceSettings.shared.scale == FaceSettings.defaultScale, "a first face opens at the default size (\(FaceSettings.shared.scale))")
+        check(face.frame.size == def && face.face.frame.size == def && def.width < full.width, "the face fills its smaller view (\(face.frame.size), full \(full))")
         check(Int(def.width) == Int(BKP_VIEW_W) && Int(def.height) == Int(BKP_VIEW_H), "bkp_view.h size = the face's (\(def))")
         check(PluginFace.state(face.model, settings: .shared).surface == .plugin, "plug-in surface")
         let ps = PluginFace.state(face.model, settings: .shared)
@@ -201,11 +204,23 @@ struct FaceTest {
         let wasAdvanced = settings.advanced
         settings.advanced = true
         spin(0.4)
-        check(face.frame.size == FaceplateFace.pluginSize(advanced: true), "Advanced resizes the view: \(face.frame.size)")
+        check(face.frame.size == FaceHostView.size && face.frame.width > def.width, "Advanced resizes the view: \(face.frame.size)")
         render(face, shots + "/face-advanced.png")
         settings.advanced = false
         spin(0.4)
         check(face.frame.size == def, "Advanced off: back to \(def)")
+
+        settings.scale = FaceGrip.scale(from: settings.scale, dx: 60, dy: 88, full: full)
+        spin(0.2)
+        check(face.frame.size == FaceHostView.size && face.frame.width > def.width + 50 && face.face.frame.size == face.frame.size,
+              "the corner drag grows the view with the mouse: \(face.frame.size)")
+        check(FaceSettings(defaults: UserDefaults(suiteName: ProcessInfo.processInfo.environment["BKP_FACE_SUITE"] ?? "")).scale == settings.scale,
+              "the size is remembered")
+        check(FaceGrip.scale(from: 0.7, dx: -900, dy: -900, full: full) == FaceSettings.scales.lowerBound
+              && FaceGrip.scale(from: 0.7, dx: 9000, dy: 9000, full: full) == FaceSettings.scales.upperBound, "the corner drag stops at both ends")
+        settings.scale = FaceSettings.defaultScale
+        spin(0.2)
+        check(face.frame.size == def, "back at the default size")
         let w3 = offscreen(NSView())
 
         // ---- 3. SEND AUTO-TUNE to a temp path

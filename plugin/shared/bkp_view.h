@@ -20,10 +20,8 @@
 
 #include "bkp.h"
 
-/* The face's default size: the app window's face (FaceplateFace.pluginSize(advanced: false)); face_test
- * checks the two agree.  ADVANCED widens it: bkp_face_size gives the size now. */
-#define BKP_VIEW_W 512
-#define BKP_VIEW_H 750
+#define BKP_VIEW_W 358
+#define BKP_VIEW_H 525
 
 #ifdef __cplusplus
 extern "C" {
