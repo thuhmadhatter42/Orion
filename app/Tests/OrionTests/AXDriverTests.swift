@@ -24,6 +24,8 @@ final class FakeAX: AXNode {
     /// The app's focused element (kAXFocusedUIElementAttribute), apps only.
     var focusedNode: FakeAX?
     var onPress: ((FakeAX) -> Void)?
+    var hit: FakeAX?
+    func element(at point: CGPoint) -> AXNode? { hit }
     var pressed = 0
 
     init(_ role: String, title: String? = nil, desc: String? = nil, help: String? = nil, value: String? = nil,

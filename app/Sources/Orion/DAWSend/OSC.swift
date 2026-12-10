@@ -112,8 +112,10 @@ enum UDP {
         var dest = loopback(port)
         let sent = payload.withUnsafeBytes { buf in
             withUnsafePointer(to: &dest) {
-                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-                    sendto(fd, buf.baseAddress, buf.count, 0, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                $0.withMemoryRebound(to: sockaddr.self, capacity: 1) { address in
+                    let size = socklen_t(MemoryLayout<sockaddr_in>.size)
+                    guard replyPort == 0 else { return sendto(fd, buf.baseAddress, buf.count, 0, address, size) }
+                    return connect(fd, address, size) == 0 ? Darwin.send(fd, buf.baseAddress, buf.count, 0) : -1
                 }
             }
         }

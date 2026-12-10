@@ -71,6 +71,13 @@ final class ChordInTests: XCTestCase {
         XCTAssertTrue(LogicRoll.tempoRefusal(in: app) === no)
     }
 
+    func testCopyingInTheDawPutsCommandVBackToNormal() {
+        XCTAssertTrue(ChordPaste.isCopy(key: 8, flags: .maskCommand))
+        XCTAssertTrue(ChordPaste.isCopy(key: 7, flags: .maskCommand))
+        XCTAssertFalse(ChordPaste.isCopy(key: 8, flags: []))
+        XCTAssertFalse(ChordPaste.isCopy(key: 9, flags: .maskCommand))
+    }
+
     func testOnlyAPlainCommandVIsTaken() {
         XCTAssertTrue(ChordPaste.isPaste(key: 9, flags: .maskCommand, mark: 0))
         XCTAssertFalse(ChordPaste.isPaste(key: 9, flags: [.maskCommand, .maskShift], mark: 0))

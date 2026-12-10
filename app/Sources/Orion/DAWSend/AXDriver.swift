@@ -31,9 +31,13 @@ protocol AXNode: AnyObject {
     func setValue(_ text: String) -> Bool
     func setBool(_ attribute: String, _ on: Bool) -> Bool
     @discardableResult func perform(_ action: String) -> Bool
+    var pid: pid_t? { get }
+    func element(at point: CGPoint) -> AXNode?
 }
 
 extension AXNode {
+    var pid: pid_t? { nil }
+    func element(at point: CGPoint) -> AXNode? { nil }
     var allText: [String] { [title, desc, identifier, valueText].compactMap { $0 } }
 }
 
@@ -538,6 +542,15 @@ final class AXElement: AXNode {
         case let n as NSNumber: return n.stringValue
         default: return nil
         }
+    }
+    var pid: pid_t? {
+        var p: pid_t = 0
+        return AXUIElementGetPid(el, &p) == .success ? p : nil
+    }
+    func element(at point: CGPoint) -> AXNode? {
+        var hit: AXUIElement?
+        guard AXUIElementCopyElementAtPosition(el, Float(point.x), Float(point.y), &hit) == .success, let hit else { return nil }
+        return AXElement(hit)
     }
     var children: [AXNode] { elements(kAXChildrenAttribute) }
     var parent: AXNode? { element(kAXParentAttribute) }

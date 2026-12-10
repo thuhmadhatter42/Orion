@@ -14,7 +14,7 @@ protocol ClipWriter {
 }
 
 enum ClipWriters {
-    static let all: [ClipWriter] = [LogicClipWriter.shared]
+    static let all: [ClipWriter] = [LogicClipWriter.shared, LiveClipWriter.shared]
 
     static func writer(pid: pid_t?) -> ClipWriter? {
         guard let pid, let app = NSRunningApplication(processIdentifier: pid),

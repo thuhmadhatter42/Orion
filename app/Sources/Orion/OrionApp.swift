@@ -312,6 +312,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         NSWindow.allowsAutomaticWindowTabbing = false
+        LiveSetup.prepare()
         HelpMenuItem.shared.install()   // Help > Beat Key Help: AppKit's own item (showHelp:, key ?, Command)
     }
     /// Files dropped on the Dock icon, Open With, `open -a "Beat Key" file` (the Info.plist's

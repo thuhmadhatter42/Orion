@@ -26,6 +26,11 @@ final class ChordPaste {
         return key == Int64(vKey) && held == .maskCommand && mark != passMark
     }
 
+    static func isCopy(key: Int64, flags: CGEventFlags) -> Bool {
+        let held = flags.intersection([.maskCommand, .maskShift, .maskAlternate, .maskControl])
+        return (key == 8 || key == 7) && held == .maskCommand
+    }
+
     static func passOn() {
         for down in [true, false] {
             guard let e = CGEvent(keyboardEventSource: nil, virtualKey: vKey, keyDown: down) else { continue }
@@ -63,8 +68,13 @@ final class ChordPaste {
             if let tap { CGEvent.tapEnable(tap: tap, enable: true) }
             return false
         }
+        let key = event.getIntegerValueField(.keyboardEventKeycode)
+        if type == .keyDown, ChordPaste.isCopy(key: key, flags: event.flags) {
+            if frontWriterPid() != nil { disarm() }
+            return false
+        }
         guard type == .keyDown,
-              ChordPaste.isPaste(key: event.getIntegerValueField(.keyboardEventKeycode), flags: event.flags,
+              ChordPaste.isPaste(key: key, flags: event.flags,
                                  mark: event.getIntegerValueField(.eventSourceUserData)) else { return false }
         lock.lock()
         let now = armed
@@ -73,9 +83,19 @@ final class ChordPaste {
             if let tap { CGEvent.tapEnable(tap: tap, enable: false) }
             return false
         }
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier,
-              ClipWriters.writer(pid: pid) != nil else { return false }
+        guard let pid = frontWriterPid() else { return false }
         now.onPaste(now.chord, pid)
         return true
+    }
+
+    private func frontWriterPid() -> pid_t? {
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, ClipWriters.writer(pid: pid) != nil else { return nil }
+        return pid
+    }
+
+    private func disarm() {
+        lock.lock()
+        armed = nil
+        lock.unlock()
     }
 }

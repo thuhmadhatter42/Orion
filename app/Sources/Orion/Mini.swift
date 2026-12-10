@@ -156,6 +156,7 @@ final class MidiOut {
 
     private var client = MIDIClientRef()
     private var source = MIDIEndpointRef()
+    private var destination = MIDIEndpointRef()
     private(set) var ready = false
 
     /// Makes the client and the source (once); false = MIDI is unavailable (logged).
@@ -178,6 +179,10 @@ final class MidiOut {
         }
         st = MIDIObjectSetIntegerProperty(s, kMIDIPropertyUniqueID, MidiOut.uniqueID)
         if st != noErr { AppLog.log("mini midi: fixed unique ID not set (OSStatus \(st)); the DAW may list it as new") }
+        st = MIDIDestinationCreateWithProtocol(c, MidiOut.sourceName as CFString, ._1_0, &destination) { _, _ in }
+        if st != noErr { AppLog.log("mini midi: no MIDI input port, so Live cannot turn Beat Key on by itself (OSStatus \(st))") }
+        st = MIDIObjectSetIntegerProperty(destination, kMIDIPropertyUniqueID, MidiOut.uniqueID + 1)
+        if st != noErr { AppLog.log("mini midi: fixed unique ID not set on the MIDI input port (OSStatus \(st))") }
         client = c; source = s; ready = true
         AppLog.log("mini midi: virtual source \"\(MidiOut.sourceName)\" created")
         return true
