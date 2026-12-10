@@ -3,6 +3,9 @@ const each = (list, make) => list.map(make).join("");
 
 const Panel = {
   show(s) {
+    $(".stage").dataset.surface = s.surface;
+    document.querySelectorAll("[data-on]").forEach((el) => { el.hidden = !el.dataset.on.split(" ").includes(s.surface); });
+    $(".status").classList.toggle("live-lamp", s.live ?? false);
     document.querySelectorAll("[data-show]").forEach((el) => { el.textContent = s[el.dataset.show] ?? ""; });
     $(".arc").style.strokeDasharray = `${s.sure} 100`;
     $(".top3").innerHTML = each(s.top3, ([key, pct], i) => `<div><small>${i + 1}</small><b>${key}</b><span>${pct}%</span><em><i style="width:${Math.max(pct, 8)}%"></i></em></div>`);
