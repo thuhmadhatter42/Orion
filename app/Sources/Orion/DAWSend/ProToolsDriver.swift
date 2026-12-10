@@ -21,9 +21,21 @@ struct ProToolsDriver: DAWDriver {
         let dir = try ProToolsDriver.makeExportFolder()
         defer { try? FileManager.default.removeItem(at: dir) }
         let files = try exportSelection(c, to: dir, duplicates: "RDNBy_ReplacingWithNewFiles")
-        return ClipRename.run(files: files, read: read) { clip, new in
+        let clips = clipNames(c)
+        return ClipRename.run(files: files, clips: clips, read: read) { clip, new in
             do { try c.call(.renameTargetClip, ProToolsDriver.renameBody(clip: clip, to: new)) }
             catch let PTSLClient.Failure.failed(_, e) { throw DAWError(PTSLClient.errorText(e)) }
+        }
+    }
+
+    private func clipNames(_ c: PTSLClient) -> [String] {
+        var names: [String] = []
+        while true {
+            guard let page = try? c.call(.getClipList, ["pagination_request": ["limit": 500, "offset": names.count]]),
+                  let list = page["clip_list"] as? [[String: Any]], !list.isEmpty else { return names }
+            names += list.map { $0["clip_root_name"] as? String ?? "" }
+            let total = (page["pagination_response"] as? [String: Any])?["total"] as? Int ?? 0
+            if names.count >= total { return names }
         }
     }
 

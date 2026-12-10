@@ -327,6 +327,7 @@ enum DAWSendController {
         let a = NSAlert()
         a.messageText = title
         a.informativeText = text
+        NSApp.activate(ignoringOtherApps: true)
         a.runModal()
     }
 
@@ -336,6 +337,7 @@ enum DAWSendController {
         a.informativeText = text
         a.addButton(withTitle: button)
         a.addButton(withTitle: "Cancel")
+        NSApp.activate(ignoringOtherApps: true)
         return a.runModal() == .alertFirstButtonReturn
     }
 }

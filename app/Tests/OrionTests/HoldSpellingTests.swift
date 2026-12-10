@@ -41,32 +41,44 @@ final class HoldSpellingTests: XCTestCase {
         XCTAssertFalse(s.isHeld)
     }
 
-    func testNewSongStopAndFailureTurnHoldOff() {
+    func testHoldStaysThroughSilenceANewSongStopAndFailure() {
         var s = LiveSession()
         s.begin(why: "test")
         s.feed(.reading(reading()))
         s.setHold(true)
-        s.feed(.reset)                            // silence gap: new song
-        XCTAssertFalse(s.isHeld)
-        XCTAssertEqual(s.state, .listening)
+        s.feed(.reset)
+        XCTAssertTrue(s.isHeld)
+        XCTAssertEqual(s.state, .reading(reading()))
+        XCTAssertEqual(s.current, .listening)
+        XCTAssertNil(s.heldNote)
 
-        s.feed(.reading(reading()))
-        s.setHold(true)
-        s.begin(why: "test")                                              // New Song · Reset restarts the session
-        XCTAssertFalse(s.isHeld)
+        s.feed(.reading(reading("Am", 90)))
+        XCTAssertEqual(s.state, .reading(reading()))
+        XCTAssertEqual(s.heldNote, "HELD · NOW HEARING Am")
 
-        s.feed(.reading(reading()))
-        s.setHold(true)
-        s.end(why: "test")                                                // Stop Listening
-        XCTAssertFalse(s.isHeld)
-        XCTAssertEqual(s.state, .off)
+        s.end(why: "test")
+        XCTAssertEqual(s.state, .held(reading()))
+        XCTAssertEqual(s.state.result, reading())
+        XCTAssertFalse(s.state.isActive)
 
+        s.begin(why: "test")
+        XCTAssertEqual(s.state, .reading(reading()))
+        s.fail("x")
+        XCTAssertEqual(s.state, .held(reading()))
+        XCTAssertEqual(s.heldNote, "x")
+
+        s.setHold(false)
+        XCTAssertEqual(s.state, .failed("x"))
+    }
+
+    func testNewSongReleasesHold() {
+        var s = LiveSession()
         s.begin(why: "test")
         s.feed(.reading(reading()))
         s.setHold(true)
-        s.fail("x")
+        s.begin(why: "new song", releasingHold: true)
         XCTAssertFalse(s.isHeld)
-        XCTAssertEqual(s.state, .failed("x"))
+        XCTAssertEqual(s.state, .listening)
     }
 
     func testHeldCaptionAndReadout() {

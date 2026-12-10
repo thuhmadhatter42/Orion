@@ -32,10 +32,26 @@ enum ClipRename {
         return .success(name)
     }
 
-    static func run(files: [URL], read: (URL) -> FileReading, rename: (String, String) throws -> Void) -> Report {
+    static func fileName(_ clip: String) -> String {
+        String(clip.map { "/\\:*?\"<>|".contains($0) ? "_" : $0 })
+    }
+
+    static func clipName(file: String, clips: [String]) -> Swift.Result<String, ClipRefusal> {
+        let matches = Set(clips.filter { fileName($0) == file })
+        if matches.count > 1 { return .failure(ClipRefusal("two clips in this session have names that differ only by punctuation")) }
+        return .success(matches.first ?? file)
+    }
+
+    static func run(files: [URL], clips: [String] = [], read: (URL) -> FileReading, rename: (String, String) throws -> Void) -> Report {
         var report = Report(total: files.count)
         for file in files {
-            let clip = file.deletingPathExtension().lastPathComponent
+            let clip: String
+            switch clipName(file: file.deletingPathExtension().lastPathComponent, clips: clips) {
+            case .success(let name): clip = name
+            case .failure(let why):
+                report.failed.append(Skipped(clip: file.deletingPathExtension().lastPathComponent, reason: why.message))
+                continue
+            }
             switch read(file) {
             case .incomplete(let why):
                 AppLog.log("name clips: stopped, the analyzer is not installed properly")

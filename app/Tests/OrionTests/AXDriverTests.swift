@@ -265,17 +265,18 @@ final class AXDriverTests: XCTestCase {
     func testLogicSetsTheLCDTempoAndPicksTheKeyFromItsPopUp() {
         let (app, tempo, menu, start) = logic(tempoSettable: true)
         let keys = FakeKeys()
+        logicEditor(app, tempo, keys, inPlace: true)
         let r = AXSend.run(AXPlans.plan(.logic, bpm: 128, tonic: (3, true)), runner: runner(app, keys))
         XCTAssertTrue(r.tempoSet); XCTAssertTrue(r.keySet, r.log.joined(separator: "\n"))
         XCTAssertEqual(tempo.valueText, "128")
         XCTAssertEqual(start.pressed, 1, "playhead to the project start first")
         XCTAssertEqual(menu.kids[1].pressed, 1, "E♭ minor picked")
-        XCTAssertTrue(keys.clicks.isEmpty)
+        XCTAssertEqual(keys.clicks, [CGPoint(x: 630, y: 50)])
+        XCTAssertEqual(keys.typed, ["128"])
     }
 
-    /// Logic's LCD tempo after a double-click: an edit field takes focus, and what is typed lands on the display.
-    private func logicEditor(_ app: FakeAX, _ tempo: FakeAX, _ keys: FakeKeys, opens: Bool = true, takes: Bool = true) {
-        let editor = FakeAX("AXTextField", value: tempo.valueText)
+    private func logicEditor(_ app: FakeAX, _ tempo: FakeAX, _ keys: FakeKeys, opens: Bool = true, takes: Bool = true, inPlace: Bool = false) {
+        let editor = inPlace ? tempo : FakeAX("AXTextField", value: tempo.valueText)
         editor.focused = true
         keys.onDoubleClick = { if opens { app.focusedNode = editor } }
         keys.onType = { t in if takes { editor.valueText = t; tempo.valueText = t } }

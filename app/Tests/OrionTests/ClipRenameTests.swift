@@ -191,7 +191,7 @@ final class ClipRenameTests: XCTestCase {
         let report = try ProToolsDriver(port: port).nameClips(read: { f in
             f.lastPathComponent == "Pad.wav" ? self.reading(f, bpm: "90.0", keys: [("Am", 70)]) : self.reading(f, bpm: "142.0", keys: [("Cm", 80)])
         })
-        XCTAssertEqual(fake.seen.map(\.command), [70, 55, 10, 63, 63])
+        XCTAssertEqual(fake.seen.map(\.command), [70, 55, 10, 125, 63, 63])
         let renames = fake.seen.filter { $0.command == 63 }.map(\.body)
         XCTAssertEqual(renames[0], #"{"clip_name":"Kick Loop","new_name":"Kick Loop (142.0 BPM Cm)","rename_file":false}"#)
         XCTAssertEqual(report.renamed.map(\.new), ["Kick Loop (142.0 BPM Cm)"])
@@ -224,5 +224,13 @@ final class ClipRenameTests: XCTestCase {
         XCTAssertThrowsError(try ProToolsDriver(port: port).nameClips(read: { _ in .incomplete("") })) { e in
             XCTAssertTrue("\(e)".contains("Select"))
         }
+    }
+
+    func testAClipNameWithPunctuationIsFoundFromItsFileName() {
+        let clips = ["Kick/Snare: B", "Loop A"]
+        XCTAssertEqual(try ClipRename.clipName(file: "Kick_Snare_ B", clips: clips).get(), "Kick/Snare: B")
+        XCTAssertEqual(try ClipRename.clipName(file: "Loop A", clips: clips).get(), "Loop A")
+        XCTAssertEqual(try ClipRename.clipName(file: "Old Pro Tools", clips: []).get(), "Old Pro Tools")
+        XCTAssertThrowsError(try ClipRename.clipName(file: "A_B", clips: ["A/B", "A:B"]).get())
     }
 }

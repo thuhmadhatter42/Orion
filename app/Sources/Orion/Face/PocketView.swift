@@ -1276,7 +1276,7 @@ struct TopKeys: View {
         let others = keys.filter { !m.isKey($0.0) }.prefix(2).map { (name: $0.0, percent: $0.1, pinned: false) }
         var out = Array(others)
         let at = min(want, out.count)
-        if at != want {
+        if at != want, !keys.isEmpty {
             ManualKey.logOnce("ERROR manual key selection: pin slot \(want + 1) but the detector lists only \(keys.count) key(s); the pin is shown last")
         }
         out.insert((name: KeyChoice.keyName(m.pitchClass, minor: m.minor), percent: m.detected ?? 0, pinned: true), at: at)

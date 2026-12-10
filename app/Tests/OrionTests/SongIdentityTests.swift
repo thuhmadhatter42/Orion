@@ -43,9 +43,8 @@ final class SongIdentityTests: XCTestCase {
         return c.state.result
     }
 
-    // (a) (b) a key picked in song A is not song B's, by every automatic route
-
-    func testPickedKeyDoesNotOutliveASongChange() throws {
+    
+    func testAPickedKeyStaysThroughEverySongChange() throws {
         for change in [SongIdentityTests.audio, SongIdentityTests.reset, SongIdentityTests.title] {
             let c = controller(), s = settings()
             c.start()
@@ -54,26 +53,48 @@ final class SongIdentityTests: XCTestCase {
             XCTAssertEqual(a.respelled(choice: s.manualKey).keyInUse?.name, "Am", change)
             c.receive(change)
             let b = try XCTUnwrap(heard(c))
-            XCTAssertFalse(s.manualKey!.matches(b), "the key picked in song A applies to song B after \(change)")
-            XCTAssertEqual(b.respelled(choice: s.manualKey).keyInUse?.name, "Ebm", change)
-            XCTAssertNil(ManualKey.of(s.manualKey, raw: b), change)
+            XCTAssertTrue(s.manualKey!.matches(b), change)
+            XCTAssertEqual(b.respelled(choice: s.manualKey).keyInUse?.name, "Am", change)
         }
     }
 
-    /// New Song and a fresh Listen start a new song too (no clear of their own).
-    func testNewSongAndAFreshListenStartANewSong() throws {
-        let c = controller(), s = settings()
+    func testOnlyNewSongClearsAPickedKey() throws {
+        let c = controller(), m = FaceplateModel(), s = settings()
         c.start()
-        let a = try XCTUnwrap(heard(c))
-        s.setManualKey("Am", of: a, from: .topKeys)
-        c.reset()                                                     // New Song
-        let b = try XCTUnwrap(heard(c))
-        XCTAssertFalse(s.manualKey!.matches(b))
-        s.setManualKey("G", of: b, from: .keyboard)
+        s.setManualKey("Am", of: try XCTUnwrap(heard(c)), from: .topKeys)
         c.stop()
-        c.start()                                                     // Listen again
-        let d = try XCTUnwrap(heard(c))
-        XCTAssertFalse(s.manualKey!.matches(d))
+        m.songChanged(c.songChange, spelling: s)
+        c.start()
+        m.songChanged(c.songChange, spelling: s)
+        XCTAssertTrue(s.manualKey!.matches(try XCTUnwrap(heard(c))))
+        c.reset()
+        m.songChanged(c.songChange, spelling: s)
+        XCTAssertNil(s.manualKey)
+    }
+
+    func testAKeySetWithNothingPlayingIsTheKey() throws {
+        let s = settings()
+        XCTAssertNil(PocketState.shownReading(.idle, live: .off, page: Pager(), choice: s.manualKey))
+        XCTAssertTrue(s.setManualKey("Am", of: .blank, from: .wheel))
+        for live in [LiveState.off, .listening] {
+            let r = try XCTUnwrap(PocketState.shownReading(.idle, live: live, page: Pager(), choice: s.manualKey)?.result)
+            XCTAssertEqual(r.keyInUse?.name, "Am")
+            XCTAssertNil(r.bpm)
+        }
+        let c = controller()
+        c.start()
+        let heardKey = try XCTUnwrap(heard(c))
+        XCTAssertEqual(heardKey.respelled(choice: s.manualKey).keyInUse?.name, "Am")
+        s.clearManualKey(of: heardKey, from: .wheelReset)
+        XCTAssertNil(s.manualKey)
+    }
+
+    func testAKeySetOnAFileStaysThatFiles() {
+        let s = settings()
+        let file = Result(file: URL(fileURLWithPath: "/tmp/a.wav"), name: "a", bpm: "120", keys: [("C", 80)])
+        s.setManualKey("Am", of: file, from: .wheel)
+        XCTAssertTrue(s.manualKey!.matches(file))
+        XCTAssertFalse(s.manualKey!.matches(.blank))
     }
 
     // (c) within one song the pick holds
@@ -117,7 +138,6 @@ final class SongIdentityTests: XCTestCase {
         XCTAssertEqual(m.tempoFactor, .one, "Listen stopped")
     }
 
-    /// One log line per song change: what changed it and what it cleared.
     func testEverySongChangeLogsWhatItCleared() throws {
         var lines: [String] = []
         AppLog.sink = { lines.append($0) }
@@ -136,14 +156,13 @@ final class SongIdentityTests: XCTestCase {
         XCTAssertEqual(lines.count, 1)
         let line = try XCTUnwrap(lines.first)
         XCTAssertTrue(line.contains("(audio boundary)"), line)
-        XCTAssertTrue(line.contains("manual key Am no longer applies (it was picked for the song that ended)"), line)   // it is not cleared: KeyChoice.matches
         XCTAssertTrue(line.contains("tempo factor ×2 back to x1"), line)
         c.stop(reason: "user stop")
         lines.removeAll()
         m.songChanged(c.songChange)               // song B ends: nothing set in it
         XCTAssertEqual(lines.count, 1)
         XCTAssertTrue(lines[0].contains("-> off (user stop)"), lines[0])
-        XCTAssertFalse(lines[0].contains("manual key") || lines[0].contains("back to"), lines[0])
+        XCTAssertFalse(lines[0].contains("back to"), lines[0])
     }
 
     // (e) the keyboard's root starts over on a new live song

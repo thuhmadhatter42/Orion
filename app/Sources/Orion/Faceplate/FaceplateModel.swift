@@ -28,18 +28,20 @@ final class FaceplateModel: ObservableObject {
 
     private var songWatch: AnyCancellable?
 
-    /// Listen's songs: every song change (Listen on or off, New Song, a gap, a boundary, the
-    /// player's title) puts the tempo factor back to x1. The one place a live song resets it.
     func follow(_ live: LiveController) {
-        songWatch = live.$songChange.dropFirst().sink { [weak self] c in self?.songChanged(c) }
+        songWatch = live.$songChange.dropFirst().sink { [weak self, weak live] c in self?.songChanged(c, held: live?.isHeld ?? false) }
     }
 
-    func songChanged(_ c: LiveSongChange) {
+    func songChanged(_ c: LiveSongChange, held: Bool = false, spelling: SpellingSettings = .shared) {
         func name(_ u: URL?) -> String { u.map { $0.lastPathComponent } ?? "off" }
         var line = "listen: song \(name(c.from)) -> \(name(c.to)) (\(c.why))"
-        if tempoFactor != .one {
+        if tempoFactor != .one && !held {
             line += " · tempo factor \(tempoFactor.label ?? "") back to x1"
             tempoFactor = .one
+        }
+        if c.why == "new song", Result.keyOnly(spelling.manualKey) != nil {
+            line += " · the key set by hand is cleared"
+            spelling.manualKey = nil
         }
         AppLog.log(line)
     }

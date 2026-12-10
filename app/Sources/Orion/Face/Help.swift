@@ -70,7 +70,7 @@ enum HelpText {
     static var dropZone: HelpTip { HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile"))) }
     static let source = HelpTip(title: "SOURCE", body: "System Audio, External Input, or App Input.")
     static var listen: HelpTip { HelpTip(title: "LISTEN", body: withKeys("Live BPM and key.", keys("listen"))) }
-    static var hold: HelpTip { HelpTip(title: "HOLD", body: withKeys("Freeze the reading. Click again to unfreeze.", keys("hold"))) }
+    static var hold: HelpTip { HelpTip(title: "HOLD", body: withKeys("Keep this key and BPM. Click again to let go.", keys("hold"))) }
     static var reset: HelpTip { HelpTip(title: "NEW SONG", body: withKeys("Clear listen history.", keys("newSong"))) }
 
     // sending
@@ -91,7 +91,7 @@ enum HelpText {
     static let help = HelpTip(title: "HELP", body: "Help on. Hover for tips. Click to turn off.")
 
     // Advanced mode
-    static let keyWheel = HelpTip(title: "KEY WHEEL", body: "Circle of fifths. Click a key to pin it.")
+    static let keyWheel = HelpTip(title: "KEY WHEEL", body: "Circle of fifths. Click a key to pin it, song or no song.")
     static let notesHeard = HelpTip(title: "NOTES HEARD", body: "Note strength. Dotted = in the scale.")
     static var chords: HelpTip { HelpTip(title: "CHORDS", body: chordsBody()) }
     static let quality = HelpTip(title: "TRIAD · 7TH · 9TH", body: "Chord size: 3 notes, add 7th, add 7th and 9th.")
