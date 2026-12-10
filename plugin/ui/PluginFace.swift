@@ -47,7 +47,7 @@ enum PluginFace {
         let keys = s.top.map { (KeyChoice.autoTuneName($0.name), $0.percent) }
         let raw = s.bpm.map { $0 / s.factor.multiplier }
         let file = songFile(s.song)
-        var r = Result(file: file, name: "Track input", bpm: raw.map { String(format: "%.1f", $0) }, keys: keys,
+        var r = Result(file: file, name: s.file ?? "Track input", bpm: raw.map { String(format: "%.1f", $0) }, keys: keys,
                        bpmExact: s.bpmExact ? raw : nil, tuningCents: s.tuningCents, chroma: s.chroma)
         if let pin = s.pin, let k = KeyNames.parse(pin) {
             let slot = keys.prefix(3).firstIndex { KeyNames.parse($0.0).map { $0.pitchClass == k.pitchClass && $0.minor == k.minor } ?? false }
@@ -65,7 +65,7 @@ enum PluginFace {
         if let r = result(s) {
             let lamp: Lamp = s.stale ? .listening : (Lamp.of(r.keys) ?? .listening)
             let status = s.stale ? "NEW SONG · LISTENING" : (Faceplate.confidenceLine(r.keys) ?? "LISTENING")
-            let source = s.clips ? "AUDIOSUITE SELECTION" : "TRACK INPUT"
+            let source = s.file?.uppercased() ?? (s.clips ? "AUDIOSUITE SELECTION" : "TRACK INPUT")
             return .result(r, page: nil, download: false, options: ResultOptions(
                 factor: s.factor, tuning: Tuning.meter(r.tuningCents, reference: AutoTuneButton.referencePitch()),
                 onCycleTempo: cycle, live: (lamp: lamp, status: status, source: source)))
@@ -103,11 +103,12 @@ enum PluginFace {
         var p = PocketState()
         p.surface = .plugin
         p.readout = readout(s, cycle: { m.setFactor(s.factor.next) })
-        p.listening = s.alive && !s.bypass && !s.clips
-        p.source = s.clips ? "AudioSuite selection" : "Track input"
+        p.listening = s.alive && !s.bypass && !s.clips && s.file == nil
+        p.source = s.file ?? (s.clips ? "AudioSuite selection" : "Track input")
+        p.canAnalyzeSelection = m.canAnalyzeSelection
         p.level = s.level
         p.url = m.url
-        p.busy = m.downloading
+        p.busy = m.downloading || m.reading
         p.clipboardLink = m.clipboardLink
         let host = m.appEnv.host().name
         p.daw = host.isEmpty ? nil : host
@@ -133,6 +134,8 @@ enum PluginFace {
         a.setFactor = { m.setFactor($0) }
         a.download = { m.downloadPressed() }
         a.pasteAndDownload = { link in m.url = link; m.downloadPressed() }
+        a.importAudio = { m.importAudio() }
+        a.analyzeSelection = { m.analyzeSelection() }
         a.pickPlacement = { m.startDownload($0, settings: settings) }
         a.closeDownloadMenu = { m.downloadMenuOpen = false }
         a.openLogin = { m.show("Log in to YouTube from the Beat Key app.", kind: .info) }

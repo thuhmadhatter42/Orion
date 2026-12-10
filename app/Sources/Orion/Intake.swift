@@ -1,6 +1,5 @@
 import AppKit
 import SwiftUI
-import UniformTypeIdentifiers
 
 /// THE entry for files that reach the app from outside the Analyze field: a drop on the window,
 /// the pocket (menu-bar icon and popover) or the Mini, a drop / Open With on the Dock icon,
@@ -74,18 +73,7 @@ enum Intake {
         return true
     }
 
-
-    /// The audio-only open panel (the drop filter's allowlist), several files allowed.
-    static func makePanel() -> NSOpenPanel {
-        let panel = NSOpenPanel()
-        panel.allowsMultipleSelection = true
-        panel.canChooseDirectories = false
-        panel.canChooseFiles = true
-        panel.allowedContentTypes = Faceplate.audioExtensions.sorted().compactMap { UTType(filenameExtension: $0) }
-        panel.prompt = "Choose"
-        panel.message = "Choose a beat to find its BPM and key"
-        return panel
-    }
+    static func makePanel() -> NSOpenPanel { AudioPanel.make(multiple: true) }
 
     /// File › Analyze a File…: pick, then read it straight away.
     static func analyzeAFile() {

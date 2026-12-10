@@ -47,6 +47,7 @@ struct PocketState {
     var url = ""
     /// A download or an analysis is running (the caps go dark).
     var busy = false
+    var canAnalyzeSelection = false
     /// The YouTube link waiting needs a login (the window's LOG IN cap takes over).
     var needsLogin = false
     /// The clipboard holds a link (PASTE + GO lights).

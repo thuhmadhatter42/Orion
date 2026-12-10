@@ -77,8 +77,9 @@ double bkp_host_tempo(const bkp_instance *p);
  * (fresh session, after a rate change), the last reading the instance held or the session restored
  * (then has_reading = 1 and readings = 0). */
 void bkp_snapshot(bkp_instance *p, bk_snapshot *out);
-/* "New song, start over" (the face's button). */
 void bkp_new_song(bkp_instance *p);
+int bkp_set_reading(bkp_instance *p, const bk_reading *r, const char *name, const char *how);
+const char *bkp_reading_name(bkp_instance *p, char *buf, size_t cap);
 /* One plain sentence: "" when analyzing, else why not (weights missing, no rate yet, ...). */
 const char *bkp_status(bkp_instance *p, char *buf, size_t cap);
 

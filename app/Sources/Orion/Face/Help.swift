@@ -66,6 +66,8 @@ enum HelpText {
     static let download = HelpTip(title: "DOWNLOAD", body: "Download YouTube audio (pasted or copied link).")
     static let downloadFormat = HelpTip(title: "FORMAT", body: "File type DOWNLOAD saves: MP3, WAV, M4A or AIFF.")
     static let openAudio = HelpTip(title: "OPEN AUDIO", body: "Open audio file/s from Finder.")
+    static let importAudio = HelpTip(title: "IMPORT AUDIO", body: "Get BPM and key of an audio file.")
+    static let analyzeSelection = HelpTip(title: "ANALYZE SELECTION", body: "Get BPM and key of the selected clip.")
     static let findKey = HelpTip(title: "ANALYZE", body: "Get BPM and key of the file. ← → page files.")
     /// The pocket's drop zone (a drop anywhere on the pocket, or a click: Analyze a File…).
     static var dropZone: HelpTip { HelpTip(title: "DROP AUDIO", body: withKeys("Get BPM and key of audio, video or MIDI files.", keys("analyzeFile"))) }

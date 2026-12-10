@@ -422,6 +422,105 @@ struct FaceTest {
         check(boxedDown?.ok == false && boxedDown?.message == "Sandboxed host: DOWNLOAD can't reach the Beat Key app.", "sandboxed DOWNLOAD: \(boxedDown?.message ?? "nil")")
         check(boxedBPM?.ok == false && boxedBPM?.line == "Sandboxed host: SEND BPM can't reach the Beat Key app.", "sandboxed SEND BPM: \(boxedBPM?.line ?? "nil")")
         check(boxed.downloadsSeen.isEmpty && !boxed.launched, "a sandboxed host sends nothing and opens nothing")
+        func reply(_ r: PluginDownload.Request, ok: Bool = true, reading: PluginReading? = nil, message: String = "Read beat.wav.") -> [PluginDownload.Reply] {
+            [PluginDownload.Reply(requestID: r.requestID, final: true, ok: ok, message: message, path: r.path, reading: reading)]
+        }
+        let given = PluginReading(name: "beat.wav", keys: ["Ebm", "F#", "C"], percents: [81, 12, 4], bpm: 93, bpmExact: 93.02, tuningCents: 4, chroma: nil)
+        let audio = FileManager.default.temporaryDirectory.appendingPathComponent("bk-face-\(UUID().uuidString).wav")
+        FileManager.default.createFile(atPath: audio.path, contents: Data([0]))
+        let im = FakeApp(); im.hostName = "Logic Pro"; im.hostID = "com.apple.logic10"
+        im.downloadAnswer = { reply($0, reading: given) }
+        func importAudio(_ app: FakeApp, _ pick: URL?) {
+            face.model.appEnv = app.env
+            face.model.pickAudio = { $0(pick) }
+            PluginFace.actions(face.model, settings: settings).importAudio()
+            spin(4) { !face.model.reading }
+        }
+        let quiet = errLog().count
+        importAudio(im, nil)
+        check(im.downloadsSeen.isEmpty && !face.model.reading, "IMPORT AUDIO cancelled: nothing sent")
+        importAudio(im, audio)
+        check(im.downloadsSeen.first?.kind == .importAudio && im.downloadsSeen.first?.path == audio.path, "the file went to the app: \(im.downloadsSeen)")
+        face.model.refresh()
+        check(face.model.state.key == "D#m" || face.model.state.key == "Ebm", "IMPORT AUDIO: key \(face.model.state.key ?? "nil")")
+        check(face.model.state.bpm.map { abs($0 - 93.02) < 0.001 } ?? false, "IMPORT AUDIO: BPM \(face.model.state.bpm.map { "\($0)" } ?? "nil")")
+        check(face.model.state.file == "beat.wav" && face.model.line?.kind == .ok, "IMPORT AUDIO: from \(face.model.state.file ?? "nil"), line \(face.model.line?.text ?? "nil")")
+        let shown = PluginFace.state(face.model, settings: settings)
+        check(shown.options?.live?.source == "BEAT.WAV" && shown.source == "beat.wav" && !shown.listening, "the face says where the reading came from: \(shown.source)")
+        check(errLog().count == quiet, "an import that worked wrote to beatkey.log")
+        check(!shown.canAnalyzeSelection, "Logic can't give its selection: no button")
+        render(face, shots + "/face-imported.png")
+        face.model.appEnv = pt.env
+        check(PluginFace.state(face.model, settings: settings).canAnalyzeSelection, "Pro Tools: the ANALYZE SELECTION button shows")
+        check(FaceSurface.plugin.showsImportAudio && !FaceSurface.app.showsImportAudio, "IMPORT AUDIO shows in a plug-in only")
+        face.model.newSong()
+        check(face.model.state.file == nil && face.model.state.key != "Ebm", "NEW SONG goes back to listening")
+
+        let sel = FakeApp(); sel.hostName = "Pro Tools"; sel.hostID = "com.avid.ProTools"
+        sel.downloadAnswer = { reply($0, reading: given) }
+        face.model.appEnv = sel.env
+        PluginFace.actions(face.model, settings: settings).analyzeSelection()
+        spin(4) { !face.model.reading }
+        face.model.refresh()
+        check(sel.downloadsSeen.first?.kind == .analyzeSelection && face.model.state.file == "beat.wav", "ANALYZE SELECTION: \(sel.downloadsSeen)")
+        sel.downloadAnswer = { reply($0, ok: false, message: "Select a clip in the Pro Tools Edit window first.") }
+        face.model.analyzeSelection()
+        spin(4) { !face.model.reading }
+        check(face.model.line?.kind == .error && face.model.line?.text == "Select a clip in the Pro Tools Edit window first.", "nothing selected: \(face.model.line?.text ?? "nil")")
+        check(face.model.state.file == "beat.wav" && errLog().count == quiet, "a refusal keeps the reading; the app logged it")
+        face.model.newSong()
+
+        func oneLine(_ what: String, _ source: String, _ text: String, _ run: () -> Void) {
+            let n = errLog().count
+            run()
+            spin(4) { !face.model.reading }
+            let new = Array(errLog().dropFirst(n))
+            check(face.model.line?.kind == .error && face.model.line?.text == text, "\(what): \(face.model.line?.text ?? "nil")")
+            check(new.count == 1 && new[0].contains("] \(source): "), "\(what): one beatkey.log line \(new)")
+        }
+        ni.hostName = "Logic Pro"
+        oneLine("import, no app", "app-listener", "IMPORT AUDIO needs the Beat Key app.") { importAudio(ni, audio) }
+        oneLine("import, not audio", "import-audio", "Beat Key can't read that kind of file.") { importAudio(im, URL(fileURLWithPath: "/etc/hosts")) }
+        im.downloadAnswer = { reply($0) }
+        oneLine("import, no reading in the answer", "import-audio", "Beat Key app sent no reading. Update it?") { importAudio(im, audio) }
+        var junk1 = given
+        junk1.keys[0] = "H"
+        im.downloadAnswer = { reply($0, reading: junk1) }
+        oneLine("import, a bad reading", "import-audio", "Couldn't show that reading. Report sends the log.") { importAudio(im, audio) }
+        oneLine("selection in Logic", "analyze-selection", "Logic Pro can't give Beat Key its selection.") { face.model.appEnv = im.env; face.model.analyzeSelection() }
+        try? FileManager.default.removeItem(at: audio)
+
+        if let path = ProcessInfo.processInfo.environment["BKP_IMPORT_FILES"], let suffix = ProcessInfo.processInfo.environment["BKP_IMPORT_WIRE"] {
+            func wireName(_ n: Notification.Name) -> Notification.Name { .init(n.rawValue + "." + suffix) }
+            for entry in path.split(separator: ";") {
+                let parts = entry.split(separator: "=").map(String.init)
+                var env = AppHandoff.Env.live
+                let live = AppHandoff.Env.live
+                var heard: (([AnyHashable: Any]?) -> Void)?
+                env.appURL = { URL(fileURLWithPath: "/Applications/Beat Key.app") }
+                env.appRunning = { true }
+                env.sandboxed = { false }
+                env.launch = { _, _ in check(false, "the proof opened an app") }
+                env.observe = { n, h in
+                    if n == AppHandoff.readingName { heard = h; return NSObject() }
+                    return live.observe(wireName(n), h)
+                }
+                env.post = { n, i in
+                    if n == AppHandoff.requestName { DispatchQueue.main.async { heard?(nil) } } else { live.post(wireName(n), i) }
+                }
+                face.model.appEnv = env
+                face.model.pickAudio = { $0(URL(fileURLWithPath: parts[0])) }
+                face.model.importAudio()
+                spin(90) { !face.model.reading }
+                face.model.refresh()
+                let got = face.model.state
+                print("IMPORT PROOF \(got.file ?? "nil"): key \(got.key ?? "nil"), BPM \(got.bpmText ?? "nil"), line \(face.model.line?.text ?? "nil")")
+                let bpm = Double(parts[1].split(separator: ",")[0]) ?? -1, key = String(parts[1].split(separator: ",")[1])
+                check(got.key == key && got.bpm.map { abs($0 - bpm) < 0.1 } ?? false, "import proof \(parts[0]): want \(bpm) \(key)")
+                face.model.newSong()
+            }
+        }
+
         // a face that cannot load: one line
         let before3 = errLog().count
         check(bkp_view_create(0) == nil, "no token: no face")

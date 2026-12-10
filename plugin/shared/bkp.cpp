@@ -232,7 +232,10 @@ struct bkp_instance {
     double rate = 0.0;
     std::string why_not;                        // "" = analyzing
     bool has_held = false;
-    bk_reading held{};                          // the last reading seen or restored
+    bk_reading held{};
+    bool has_given = false;
+    bk_reading given{};
+    std::string given_name;
     char pin[4] = {0};
     int mult = 0;
 
@@ -249,7 +252,8 @@ struct bkp_instance {
     std::vector<float> clip;                    // the mono downmix so far
     // the key in use, for the audio thread (written under mu, read lock-free): bk_key_index or -1
     std::atomic<int> pin_idx{-1};
-    std::atomic<int> held_idx{-1};             // key_choice(-1, held) while has_held
+    std::atomic<int> held_idx{-1};
+    std::atomic<int> given_idx{-2};
 
     // the MIDI variant (bkp_midi_*): chords written once by bkp_midi_enable, before midi_on
     std::atomic<int> midi_on{0};
@@ -286,6 +290,13 @@ void set_held(bkp_instance *p, bool has, const bk_reading &r) {
     p->held_idx.store(has ? key_choice(-1, true, r) : -1, std::memory_order_relaxed);
 }
 
+void set_given(bkp_instance *p, const bk_reading *r, const char *name) {
+    p->has_given = r != nullptr;
+    p->given = r ? *r : bk_reading{};
+    p->given_name = r && name ? name : "";
+    p->given_idx.store(r ? key_choice(-1, true, *r) : -2, std::memory_order_relaxed);
+}
+
 // Keep the newest reading the analyzer has (caller holds mu).
 void hold_from(bkp_instance *p, const bk_analyzer *a) {
     if (!a) return;
@@ -294,13 +305,12 @@ void hold_from(bkp_instance *p, const bk_analyzer *a) {
     if (s.has_reading) set_held(p, true, s.reading);
 }
 
-// AUDIO THREAD.  The key in use without the lock: bkp_key_in_use's answer (the pin, else the live
-// reading, else the held one), read through the atomics and bk_analyzer_key (one atomic load in the
-// core; never the snapshot, whose reader retries while the low-priority worker writes).
 int key_now_audio(bkp_instance *p) {
     const int pin = p->pin_idx.load(std::memory_order_relaxed);
     if (pin >= 0) return pin;
-    int k = -2;   // -2 = the analyzer has no reading: the held one counts
+    const int given = p->given_idx.load(std::memory_order_relaxed);
+    if (given != -2) return given;
+    int k = -2;
     p->inside.fetch_add(1, std::memory_order_seq_cst);
     if (bk_analyzer *a = p->live.load(std::memory_order_seq_cst)) k = bk_analyzer_key(a);
     p->inside.fetch_sub(1, std::memory_order_seq_cst);
@@ -328,6 +338,21 @@ void put_payload(Put &w, const bkp_instance *p, bool has, const bk_reading &r) {
 }
 
 bool in(double v, double lo, double hi) { return std::isfinite(v) && v >= lo && v <= hi; }
+
+bool reading_ok(const bk_reading &x, char *why, size_t cap) {
+    for (int i = 0; i < 3; i++) {
+        char n[4];
+        if (!name_ok(x.keys[i].name, n)) return snprintf(why, cap, "reading key %d is not a key name", i + 1), false;
+        if (!in(x.keys[i].percent, 0.0, 100.0)) return snprintf(why, cap, "reading key %d percent out of range", i + 1), false;
+    }
+    for (int i = 0; i < 12; i++)
+        if (!in(x.chroma[i], 0.0, 1.0)) return snprintf(why, cap, "chroma out of range"), false;
+    const auto flag = [](int f) { return f == 0 || f == 1; };
+    if (!flag(x.has_tuning) || !flag(x.has_bpm) || !flag(x.has_bpm_exact)) return snprintf(why, cap, "damaged flags in the reading"), false;
+    if (!in(x.tuning_cents, -50.0, 50.0) || !in(x.bpm, 0.0, 1000.0) || !in(x.bpm_exact, 0.0, 1000.0) || !in(x.secs, 0.0, 1e9))
+        return snprintf(why, cap, "a value in the reading is out of range"), false;
+    return true;
+}
 
 }  // namespace
 
@@ -518,12 +543,13 @@ void bkp_snapshot(bkp_instance *p, bk_snapshot *out) {
     std::lock_guard<std::mutex> g(p->mu);
     if (bk_analyzer *a = p->live.load()) {
         bk_analyzer_snapshot(a, out);
-        if (out->has_reading) {
-            set_held(p, true, out->reading);
-            return;
-        }
+        if (out->has_reading) set_held(p, true, out->reading);
     }
-    if (p->has_held) {
+    if (p->has_given) {
+        out->has_reading = 1;
+        out->reading = p->given;
+        out->reading_song = out->song;
+    } else if (!out->has_reading && p->has_held) {
         out->has_reading = 1;
         out->reading = p->held;
     }
@@ -533,7 +559,37 @@ void bkp_new_song(bkp_instance *p) {
     if (!p) return;
     std::lock_guard<std::mutex> g(p->mu);
     set_held(p, false, bk_reading{});
+    set_given(p, nullptr, nullptr);
     if (bk_analyzer *a = p->live.load()) bk_analyzer_new_song(a);
+}
+
+int bkp_set_reading(bkp_instance *p, const bk_reading *r, const char *name, const char *how) {
+    if (!p) return -1;
+    const char *what = how && *how ? how : "a file";
+    char why[160] = {0};
+    if (!r || !r->has_bpm) snprintf(why, sizeof why, "it holds no BPM");
+    else reading_ok(*r, why, sizeof why);
+    if (why[0]) {
+        bkp_fail(p, BKP_FAIL_ANALYSIS, "REFUSED: the reading from %s: %s; the reading the instance had is kept", what, why);
+        return -1;
+    }
+    {
+        std::lock_guard<std::mutex> g(p->mu);
+        set_given(p, r, name);
+        if (p->clips.load() && bk_ready()) p->why_not.clear();
+    }
+    bkp_log(p, "%s: %s %.0f%% / %s %.0f%% / %s %.0f%%, %.1f BPM (%.2f)", what, r->keys[0].name, r->keys[0].percent, r->keys[1].name,
+            r->keys[1].percent, r->keys[2].name, r->keys[2].percent, r->bpm, r->bpm_exact);
+    return 0;
+}
+
+const char *bkp_reading_name(bkp_instance *p, char *buf, size_t cap) {
+    if (!buf || !cap) return "";
+    buf[0] = 0;
+    if (!p) return buf;
+    std::lock_guard<std::mutex> g(p->mu);
+    snprintf(buf, cap, "%s", p->given_name.c_str());
+    return buf;
 }
 
 const char *bkp_status(bkp_instance *p, char *buf, size_t cap) {
@@ -637,7 +693,7 @@ size_t bkp_state_save(bkp_instance *p, uint8_t *buf, size_t cap) {
     bkp_snapshot(p, &s);   // refreshes the held reading
     std::lock_guard<std::mutex> g(p->mu);
     Put w{buf + kHeader};
-    put_payload(w, p, p->has_held, p->held);
+    put_payload(w, p, p->has_given || p->has_held, p->has_given ? p->given : p->held);
     if (w.n != kPayloadV1) {   // a layout change without a new version would corrupt every session
         bkp_fail(p, BKP_FAIL_STATE, "REFUSED: state payload is %zu bytes, the layout says %zu", w.n, kPayloadV1);
         return 0;
@@ -708,27 +764,14 @@ int bkp_state_load(bkp_instance *p, const uint8_t *buf, size_t len, char *err, s
     if ((flags & 1) && !name_ok(raw, pin)) { snprintf(why, sizeof why, "the pinned key is not a key name"); return refuse(); }
     if (!(flags & 1) && (raw[0] || raw[1] || raw[2] || raw[3])) { snprintf(why, sizeof why, "a pin without its flag"); return refuse(); }
     const bool has = flags & 2;
-    if (has) {
-        for (int i = 0; i < 3; i++) {
-            char n[4];
-            if (!name_ok(x.keys[i].name, n)) { snprintf(why, sizeof why, "reading key %d is not a key name", i + 1); return refuse(); }
-            if (!in(x.keys[i].percent, 0.0, 100.0)) { snprintf(why, sizeof why, "reading key %d percent out of range", i + 1); return refuse(); }
-        }
-        for (int i = 0; i < 12; i++)
-            if (!in(x.chroma[i], 0.0, 1.0)) { snprintf(why, sizeof why, "chroma out of range"); return refuse(); }
-        if (x.has_tuning > 1 || x.has_bpm > 1 || x.has_bpm_exact > 1) { snprintf(why, sizeof why, "damaged flags in the reading"); return refuse(); }
-        if (!in(x.tuning_cents, -50.0, 50.0) || !in(x.bpm, 0.0, 1000.0) || !in(x.bpm_exact, 0.0, 1000.0) ||
-            !in(x.secs, 0.0, 1e9)) {
-            snprintf(why, sizeof why, "a value in the reading is out of range");
-            return refuse();
-        }
-    }
+    if (has && !reading_ok(x, why, sizeof why)) return refuse();
 
     std::lock_guard<std::mutex> g(p->mu);
     memcpy(p->pin, (flags & 1) ? pin : "\0\0\0", 4);
     p->pin_idx.store((flags & 1) ? bk_key_index(pin) : -1);
     p->mult = mult;
     set_held(p, has, x);
+    set_given(p, nullptr, nullptr);
     bkp_log(p, "session state restored: pin %s, tempo x%s, %s", p->pin[0] ? p->pin : "none",
             mult > 0 ? "2" : mult < 0 ? "1/2" : "1", has ? "last reading kept" : "no reading");
     return 0;
@@ -995,6 +1038,7 @@ int bkp_clip_end(bkp_instance *p, const char *how, bk_reading *out, char *err, s
     {
         std::lock_guard<std::mutex> g(p->mu);
         set_held(p, true, r);
+        set_given(p, nullptr, nullptr);
         if (bk_ready()) p->why_not.clear();
     }
     if (out) *out = r;

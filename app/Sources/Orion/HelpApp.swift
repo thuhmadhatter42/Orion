@@ -98,6 +98,7 @@ extension HelpText {
         HelpSection(title: "Window and pocket: getting audio in",
                     tips: [linkField, downloadFormat, download, login, openAudio, findKey, source, listen, hold, reset]),
         HelpSection(title: "Window and pocket: sending", tips: [sendDAW, autoTune, exportMidi]),
+        HelpSection(title: "Plug-in only", tips: [importAudio, analyzeSelection]),
         HelpSection(title: "Menu bar pocket only", tips: [dropZone, openWindow]),
         HelpSection(title: "Footer", tips: [recent, settings, color, report, advanced, help]),
         HelpSection(title: "Advanced mode",

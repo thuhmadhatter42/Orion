@@ -55,6 +55,7 @@ typedef struct bkp_view_state {
     int         midi;            /* 1 = the MIDI variant (plan step 15) */
     int         midi_route;      /* bkp_midi_route: 0 no audio yet, 1 the host takes MIDI, 2 it does not */
     int         midi_sounding;   /* bkp_midi_sounding: the key index whose chord is held, -1 none */
+    char        file[256];
 } bkp_view_state;
 
 /* 0 = filled; -1 = closed (out->alive = 0) or a NULL out. */
@@ -64,6 +65,7 @@ int bkp_view_read(uint64_t token, bkp_view_state *out);
 int bkp_view_set_pin(uint64_t token, const char *key);    /* NULL / "" = unpin */
 int bkp_view_set_tempo_mult(uint64_t token, int mult);
 int bkp_view_new_song(uint64_t token);
+int bkp_view_set_reading(uint64_t token, const bk_reading *r, const char *name, const char *how);
 /* The send log line (bkp_log_send) for this instance; a closed token logs under "plugin". */
 void bkp_view_log_send(uint64_t token, const char *what, const char *value, int ok, const char *outcome);
 /* One plain line into plugin.log under this instance's area (token 0 or closed: area "plugin"). */

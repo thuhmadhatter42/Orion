@@ -720,6 +720,77 @@ bool is_chord(const bkp_midi_event *ev, int n, int at, uint8_t status, int key, 
     return true;
 }
 
+void test_given() {
+    printf("== a reading given to the instance (IMPORT AUDIO, ANALYZE SELECTION): shown over the live one until New Song\n");
+    bk_reading r{};
+    snprintf(r.keys[0].name, sizeof r.keys[0].name, "Ebm");
+    snprintf(r.keys[1].name, sizeof r.keys[1].name, "F#");
+    snprintf(r.keys[2].name, sizeof r.keys[2].name, "C");
+    r.keys[0].percent = 81;
+    r.has_bpm = 1;
+    r.bpm = 93;
+    r.has_bpm_exact = 1;
+    r.bpm_exact = 93.02;
+    bkp_instance *p = make("VST3");
+    CHECK(bkp_prepare(p, 44100) == 0, "prepare");
+    feed(p, clip(44100, 16.0, 120), 44100);
+    CHECK(wait_readings(p, 1), "no live reading");
+    char key[8], name[64];
+    double bpm = 0;
+    bkp_key_in_use(p, key, sizeof key);
+    CHECK(!strcmp(key, "Am"), "the live key is %s", key);
+    CHECK(bkp_reading_name(p, name, sizeof name)[0] == 0, "a live reading has a file name: %s", name);
+    CHECK(bkp_set_reading(p, &r, "beat.wav", "IMPORT AUDIO") == 0, "the reading was refused");
+    CHECK(!strcmp(bkp_reading_name(p, name, sizeof name), "beat.wav"), "the reading's name is '%s'", name);
+    bkp_key_in_use(p, key, sizeof key);
+    CHECK(!strcmp(key, "Ebm") && bkp_bpm_in_use(p, &bpm) == 0 && std::fabs(bpm - 93.02) < 1e-9, "in use: %s %.2f", key, bpm);
+    feed(p, clip(44100, 8.0, 120), 44100);
+    bk_snapshot s;
+    bkp_snapshot(p, &s);
+    CHECK(s.has_reading && !strcmp(s.reading.keys[0].name, "Ebm") && s.reading_song == s.song, "playback replaced the given reading (%s)", s.reading.keys[0].name);
+    uint8_t notes[BKP_MIDI_KEYS][BKP_MIDI_NOTES] = {};
+    for (int k = 0; k < BKP_MIDI_KEYS; k++) notes[k][0] = (uint8_t)k;
+    CHECK(bkp_midi_enable(p, notes, 1, 96) == 0, "midi enable");
+    bkp_midi_event ev[BKP_MIDI_EVENTS];
+    CHECK(bkp_midi_process(p, 1, ev) == 1 && ev[0].note == bk_key_index("Ebm"), "the notes are not the given key's");
+    uint8_t blob[BKP_STATE_CAP];
+    char err[256];
+    const size_t len = bkp_state_save(p, blob, sizeof blob);
+    bkp_instance *q = make("AAX");
+    CHECK(len > 0 && bkp_state_load(q, blob, len, err, sizeof err) == 0, "state: %s", err);
+    bkp_key_in_use(q, key, sizeof key);
+    CHECK(!strcmp(key, "Ebm"), "the session came back as %s", key);
+    bkp_destroy(q);
+
+    bk_reading bad = r;
+    snprintf(bad.keys[1].name, sizeof bad.keys[1].name, "H");
+    CHECK(bkp_set_reading(p, &bad, "x", "t") == -1, "a key that is not a key was taken");
+    bad = r;
+    bad.bpm = NAN;
+    CHECK(bkp_set_reading(p, &bad, "x", "t") == -1, "a BPM that is not a number was taken");
+    CHECK(bkp_set_reading(p, nullptr, "x", "t") == -1, "no reading was taken");
+    CHECK(!strcmp(bkp_reading_name(p, name, sizeof name), "beat.wav"), "a refused reading replaced the name: '%s'", name);
+
+    bkp_new_song(p);
+    CHECK(bkp_reading_name(p, name, sizeof name)[0] == 0, "New Song kept the file");
+    CHECK(bkp_key_in_use(p, key, sizeof key) != 0 || strcmp(key, "Ebm"), "New Song kept the given key");
+    feed(p, clip(44100, 16.0, 120), 44100);
+    bkp_key_in_use(p, key, sizeof key);
+    CHECK(!strcmp(key, "Am"), "listening did not come back after New Song: %s", key);
+    bkp_destroy(p);
+
+    bkp_instance *c = make("AAX");
+    bkp_use_clips(c);
+    CHECK(bkp_set_reading(c, &r, "beat.wav", "IMPORT AUDIO") == 0 && bkp_key_in_use(c, key, sizeof key) == 0 && !strcmp(key, "Ebm"), "AudioSuite: %s", key);
+    const std::vector<float> l = clip(44100, 20, 120.0);
+    const float *one[1] = {l.data()};
+    CHECK(bkp_clip_begin(c, 44100, l.size(), err, sizeof err) == 0 && bkp_clip_add(c, one, 1, (uint32_t)l.size()) == (long)l.size(), "clip: %s", err);
+    CHECK(bkp_clip_end(c, "AudioSuite Analyze", nullptr, err, sizeof err) == 0, "clip end: %s", err);
+    bkp_key_in_use(c, key, sizeof key);
+    CHECK(!strcmp(key, "Am") && bkp_reading_name(c, name, sizeof name)[0] == 0, "Analyze after an import shows %s from '%s'", key, name);
+    bkp_destroy(c);
+}
+
 }  // namespace
 
 void test_midi() {
@@ -865,7 +936,7 @@ void test_aax_chunk() {
 
 int main(int argc, char **argv) {
     if (argc < 3) {
-        fprintf(stderr, "usage: bkp_test <weights.bkw> <scratch folder> [fail|passthru|tripwire|live|state|marker|clip|midi ...]\n");
+        fprintf(stderr, "usage: bkp_test <weights.bkw> <scratch folder> [fail|passthru|tripwire|live|state|marker|clip|midi|given ...]\n");
         return 2;
     }
     g_weights = argv[1];
@@ -888,6 +959,7 @@ int main(int argc, char **argv) {
     if (want("marker")) test_marker();
     if (want("clip")) test_clip();
     if (want("midi")) test_midi();
+    if (want("given")) test_given();
     printf("bkp_test: %d checks, %d failed\n", g_checks, g_failed);
     return g_failed ? 1 : 0;
 }

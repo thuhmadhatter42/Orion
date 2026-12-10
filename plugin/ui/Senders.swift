@@ -316,16 +316,11 @@ final class BPMSend {
     }
 }
 
-/// One DOWNLOAD press (overnight plan 2026-11-20 §4): the plug-in hands the link to the Beat Key app
-/// (BeatKeyShared/PluginDownload.swift) through AppHandoff, the app downloads, reads BPM + key, names the
-/// file, then imports it into Pro Tools (a placement was picked) or saves it and shows it in Finder. A host
-/// is no place to run yt-dlp + ffmpeg (Logic's AU service is sandboxed; Pro Tools owns its process), so the
-/// app does it, the same route SEND BPM takes. Every hand-off failure is one line in beatkey.log
-/// (PluginErrorLog, source app-listener, the host's name) and one line on the face. The app logs
-/// its own failures (download, PTSL connect, PTSL import) the same way.
 final class DownloadSend {
     let token: UInt64
+    let kind: PluginDownload.Kind
     let url: String
+    let path: String
     let placement: DownloadPlacement?
     let requestID = UUID().uuidString
     private let handoff: AppHandoff
@@ -334,26 +329,27 @@ final class DownloadSend {
     private let done: (PluginDownload.Reply) -> Void
     private var quietTimer: Timer?
 
-    init(token: UInt64, url: String, placement: DownloadPlacement?, env: AppHandoff.Env = .live,
+    init(token: UInt64, kind: PluginDownload.Kind = .download, url: String = "", placement: DownloadPlacement? = nil, path: String = "", env: AppHandoff.Env = .live,
          quiet: TimeInterval = PluginDownload.quietTimeout,
          progress: @escaping (String) -> Void, done: @escaping (PluginDownload.Reply) -> Void) {
         self.token = token
+        self.kind = kind
         self.url = url
+        self.path = path
         self.placement = placement
-        self.handoff = AppHandoff(token: token, what: "download", env: env)
+        self.handoff = AppHandoff(token: token, what: kind.word, env: env)
         self.quiet = quiet
         self.progress = progress
         self.done = done
     }
 
     private var env: AppHandoff.Env { handoff.env }
-    private var where_: String { placement?.label ?? "Save only" }
+    private var where_: String { kind == .download ? "\(placement?.label ?? "Save only"), " : "" }
 
-    /// Main thread.
     func start() {
-        FaceLog.line(token, "download: pressed (\(where_); request \(requestID.prefix(8)))")
-        handoff.start(owner: self, feature: "DOWNLOAD", payload: "the link",
-                      notInstalled: .init(line: "DOWNLOAD needs the Beat Key app.",
+        FaceLog.line(token, "\(kind.word): pressed (\(where_)request \(requestID.prefix(8)))")
+        handoff.start(owner: self, feature: kind.button, payload: kind == .download ? "the link" : "the request",
+                      notInstalled: .init(line: "\(kind.button) needs the Beat Key app.",
                                           detail: "the Beat Key app (\(PluginSend.appBundleID)) is not installed"),
                       replyName: PluginDownload.replyName, progress: progress,
                       onReply: { [weak self] info in self?.reply(info) },
@@ -363,21 +359,20 @@ final class DownloadSend {
 
     private func post() {
         let h = env.host()
-        let req = PluginDownload.Request(requestID: requestID, url: url, placement: placement, hostBundleID: h.bundleID,
+        let req = PluginDownload.Request(requestID: requestID, kind: kind, url: url, placement: placement, path: path, hostBundleID: h.bundleID,
                                          hostName: h.name, hostPid: h.pid)
-        progress("Downloading…")
-        FaceLog.line(token, "download: posted to the app (\(where_), host \(h.bundleID.isEmpty ? h.name : h.bundleID))")
+        progress(kind == .download ? "Downloading…" : "Reading…")
+        FaceLog.line(token, "\(kind.word): posted to the app (\(where_)host \(h.bundleID.isEmpty ? h.name : h.bundleID))")
         env.post(PluginDownload.requestName, req.userInfo)
         armQuiet()
     }
 
-    /// The app sends a progress line at least every 20 s; each one restarts this clock.
     private func armQuiet() {
         quietTimer?.invalidate()
         quietTimer = handoff.timer(quiet, repeats: false) { [weak self] _ in
             guard let self, !self.handoff.finished else { return }
             self.fail("Beat Key app didn't answer. Update it?",
-                      "no word from the Beat Key app in \(Int(self.quiet)) s (an app older than the plug-in does not know DOWNLOAD)")
+                      "no word from the Beat Key app in \(Int(self.quiet)) s (an app older than the plug-in does not know \(kind.button))")
         }
     }
 
@@ -391,17 +386,16 @@ final class DownloadSend {
         finish(r)
     }
 
-    /// A hand-off failure: the face's line, plugin.log, and one beatkey.log line (app-listener).
     private func fail(_ line: String, _ detail: String) {
         guard !handoff.finished else { return }
-        PluginErrorLog.write(.appListener, "download hand-off failed: \(detail)", host: env.host().name)
+        PluginErrorLog.write(.appListener, "\(kind.word) hand-off failed: \(detail)", host: env.host().name)
         finish(PluginDownload.Reply(requestID: requestID, final: true, ok: false, message: line))
     }
 
     private func finish(_ r: PluginDownload.Reply) {
         guard !handoff.finished else { return }
         handoff.end()
-        FaceLog.line(token, "download: \(r.ok ? "ok" : "FAILED"): \(r.message)" + (r.path.isEmpty ? "" : " (\(r.path))"))
+        FaceLog.line(token, "\(kind.word): \(r.ok ? "ok" : "FAILED"): \(r.message)" + (r.path.isEmpty ? "" : " (\(r.path))"))
         done(r)
     }
 }

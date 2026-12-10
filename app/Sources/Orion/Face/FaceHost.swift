@@ -40,6 +40,7 @@ enum FaceSurface: Equatable {
     /// LISTEN and SETTINGS).
     var showsFileControls: Bool { self == .app }
     var showsListen: Bool { self == .app }
+    var showsImportAudio: Bool { self == .plugin }
     var showsSettings: Bool { self == .app }
     /// Beat Key Mini is the app's floating pad panel.
     var showsMini: Bool { self == .app }

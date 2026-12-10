@@ -75,6 +75,7 @@ int bkp_view_read(uint64_t token, bkp_view_state *out) {
     bkp_snapshot(p, &out->snap);
     out->bpm_exact = out->has_bpm && out->snap.has_reading && out->snap.reading.has_bpm_exact;
     out->clip_state = bkp_clip_state(p);
+    bkp_reading_name(p, out->file, sizeof out->file);
     out->midi = bkp_midi(p);
     out->midi_route = bkp_midi_route(p);
     out->midi_sounding = bkp_midi_sounding(p);
@@ -105,6 +106,14 @@ int bkp_view_new_song(uint64_t token) {
     bkp_new_song(p);
     pthread_mutex_unlock(&g_mu);
     return 0;
+}
+
+int bkp_view_set_reading(uint64_t token, const bk_reading *r, const char *name, const char *how) {
+    bkp_instance *p = lock_token(token);
+    if (!p) return -1;
+    int rc = bkp_set_reading(p, r, name, how);
+    pthread_mutex_unlock(&g_mu);
+    return rc;
 }
 
 void bkp_view_log_send(uint64_t token, const char *what, const char *value, int ok, const char *outcome) {

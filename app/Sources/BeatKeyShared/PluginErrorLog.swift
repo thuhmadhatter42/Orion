@@ -14,6 +14,7 @@ public enum PluginErrorLog {
     public enum Source: String, CaseIterable {
         case download, ptslConnect = "ptsl-connect", ptslImport = "ptsl-import", appListener = "app-listener", faceLoad = "face-load"
         case autotuneSend = "autotune-send", midiDrag = "midi-drag"
+        case importAudio = "import-audio", analyzeSelection = "analyze-selection"
         /// The C layer's (plugin/shared/bkp.h BKP_FAIL_*, the same strings).
         case analysis, audiosuite, stateRestore = "state-restore", midi
     }
