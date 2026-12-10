@@ -209,7 +209,6 @@ extension PocketState {
     var downloadTitle: String { PocketState.downloadTitle(url: url, needsLogin: needsLogin) }
 }
 
-/// The file type DOWNLOAD saves (MP3, WAV, M4A, AIFF): the LCD's menu chip; a click opens the list.
 struct DownloadFormatChip: View {
     let state: PocketState
     let action: () -> Void
