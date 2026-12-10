@@ -41,6 +41,12 @@ enum LiveRoll {
         window.divided(atDistance: window.height * 0.35, from: .minYEdge).remainder.insetBy(dx: 40, dy: 24).contains(point)
     }
 
+    static func mainWindow(of windows: [CGRect], under point: CGPoint) -> CGRect? {
+        guard let front = windows.first(where: { $0.contains(point) }),
+              !windows.contains(where: { $0.width * $0.height > front.width * front.height }) else { return nil }
+        return front
+    }
+
     static let nudges: [CGFloat] = [0, 13, -13, 26, -26, 39, -39]
 }
 
@@ -52,7 +58,7 @@ final class LiveClipWriter: ClipWriter {
     func editorContains(_ point: CGPoint, in app: AXNode) -> Bool {
         let hit = app.element(at: point)
         guard LiveRoll.isSilent(hit) else { return LiveRoll.editor(around: hit)?.frame?.contains(point) == true }
-        guard let pid = app.pid, let window = app.windows.compactMap(\.frame).first(where: { $0.contains(point) }),
+        guard let pid = app.pid, let window = LiveRoll.mainWindow(of: app.windows.compactMap(\.frame), under: point),
               LiveRoll.couldHoldTheRoll(point, window: window) else { return false }
         Thread.sleep(forTimeInterval: LiveClipWriter.liveTakesDrop)
         guard let view = try? LiveScript.of(pid: pid).view() else { return true }

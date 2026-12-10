@@ -111,8 +111,8 @@ final class HelpTests: XCTestCase {
 
     func testChordsTipCarriesTheClickDragLine() {
         // the always-on "CLICK = HEAR · DRAG = MIDI" moved into the tip
-        XCTAssertTrue(HelpText.chords.body.contains("Click to play and copy MIDI"))
-        XCTAssertTrue(HelpText.chords.body.contains("Drag to drop a clip"))
+        XCTAssertTrue(HelpText.chords.body.contains("Click to hear and copy"))
+        XCTAssertTrue(HelpText.chords.body.contains("Drag into a track or MIDI editor"))
     }
 
     func testKeyboardTipMatchesMusicalTyping() {

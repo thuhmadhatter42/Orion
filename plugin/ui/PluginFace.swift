@@ -146,6 +146,7 @@ enum PluginFace {
             let r = result(m.state)
             let bpm = ChordClip.bpm(r, factor: m.state.factor)
             let p = settings.harmony
+            ChordSend.post(.init(move: .dragged, notes: chord.notes(p.voicing), bars: p.bars, window: ChordSend.windowUnderMouse()), token: m.token, env: m.appEnv)
             let url = ChordClip.write(chord, voicing: p.voicing, bars: p.bars, bpm: bpm, key: r?.keyInUse?.name)
             FaceLog.line(m.token, url != nil ? "face: chord \(chord.asciiName) dragged as a MIDI clip"
                                             : "face: chord \(chord.asciiName) MIDI clip could not be written")
@@ -154,6 +155,10 @@ enum PluginFace {
         a.copyChord = { chord in
             let p = settings.harmony
             let ok = ChordClip.copy(chord, voicing: p.voicing, bars: p.bars, key: result(m.state)?.keyInUse?.name)
+            if ok {
+                ChordSend.post(.init(move: .copied, notes: chord.notes(p.voicing), bars: p.bars, clipboard: NSPasteboard.general.changeCount),
+                               token: m.token, env: m.appEnv)
+            }
             FaceLog.line(m.token, ok ? "face: chord \(chord.asciiName) copied as a MIDI clip"
                                      : "face: chord \(chord.asciiName) MIDI clip could not be copied")
             if !ok { m.show("Could not copy \(chord.name) as MIDI.", kind: .error) }

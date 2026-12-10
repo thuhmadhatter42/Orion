@@ -7,18 +7,18 @@ final class ChordIn {
     private let paste = ChordPaste()
     private var drag: Timer?
 
-    func copied(_ chord: ClipChord, on board: NSPasteboard = .general) {
-        paste.arm(chord, change: board.changeCount) { [weak self] chord, pid in self?.pasted(chord, pid: pid) }
+    func copied(_ chord: ClipChord, change: Int = NSPasteboard.general.changeCount) {
+        paste.arm(chord, change: change) { [weak self] chord, pid in self?.pasted(chord, pid: pid) }
     }
 
-    func dragStarted(_ chord: ClipChord) {
+    func dragStarted(_ chord: ClipChord, from source: CGRect? = nil) {
         drag?.invalidate()
         var cancelled = false
         let timer = Timer(timeInterval: 0.02, repeats: true) { [weak self] t in
             if CGEventSource.keyState(.hidSystemState, key: KeyCode.escape) { cancelled = true }
             guard !CGEventSource.buttonState(.hidSystemState, button: .left) else { return }
             t.invalidate()
-            guard !cancelled, let at = CGEvent(source: nil)?.location else { return }
+            guard !cancelled, let at = CGEvent(source: nil)?.location, source?.contains(at) != true else { return }
             self?.dropped(chord, at: at)
         }
         drag = timer
@@ -76,6 +76,7 @@ final class ChordIn {
     }
 
     private func attempt(_ chord: ClipChord, at drop: CGPoint?, with writer: ClipWriter, pid: pid_t) throws {
+        try writer.prepare(chord, pid: pid)
         activate(pid)
         try ChordMouse.puttingItBack {
             try writer.write(chord, at: drop, app: AXElement.app(pid: pid), pid: pid)

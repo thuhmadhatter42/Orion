@@ -91,8 +91,8 @@ struct FaceTest {
         for line in [HelpText.chords.body, HelpText.chordTip("C"), HelpText.chordHint(), HelpText.keyboard.body] {
             check(!line.lowercased().contains("play"), "plug-in help promises a sound: \(line)")
         }
-        check(HelpText.chords.body == "Click to copy MIDI. Drag to drop a clip.", "plug-in CHORDS tip: \(HelpText.chords.body)")
-        check(HelpText.chordTip("C").contains("copy its MIDI clip"), "plug-in chord tip says copy")
+        check(HelpText.chords.body == "Click to copy MIDI. Drag into a track or MIDI editor.", "plug-in CHORDS tip: \(HelpText.chords.body)")
+        check(HelpText.chordTip("C").contains("copy it as MIDI"), "plug-in chord tip says copy")
         check(HelpText.chords.body.count <= HelpTip.maxBody && HelpText.keyboard.body.count <= HelpTip.maxBody, "plug-in tips <= 60")
         let req = PluginSend.Request(requestID: "abc", bpm: 141.98, hostBundleID: "com.ableton.live", hostName: "Live", hostPid: 42)
         let back = PluginSend.Request.decode(req.userInfo)
@@ -347,6 +347,25 @@ struct FaceTest {
         _ = runSend(e)
         spin(0.2)
         render(face, shots + "/face-send-failed.png")
+
+        do {
+            let app = FakeApp()
+            var sent: [PluginChord.Message] = []
+            var env = app.env
+            env.post = { name, info in if name == PluginChord.name, let m = PluginChord.Message.decode(info).message { sent.append(m) } }
+            face.model.appEnv = env
+            let actions = PluginFace.actions(face.model, settings: FaceSettings.shared)
+            let chord = Harmony.diatonic("C", quality: .triad)[0]
+            let p = FaceSettings.shared.harmony
+            check(actions.chordFile(chord) != nil, "the plug-in still writes the .mid")
+            check(sent.count == 1 && sent[0].move == .dragged && sent[0].notes == chord.notes(p.voicing) && sent[0].bars == p.bars,
+                  "a dragged chord reaches the app: \(sent)")
+            let copied = PluginChord.Message(move: .copied, notes: [60, 64, 67], bars: 2, clipboard: 9)
+            ChordSend.post(copied, token: token, env: env)
+            check(sent.last == copied, "a copied chord reaches the app: \(sent)")
+            app.running = false
+            check(actions.chordFile(chord) != nil && sent.count == 2, "with no app the .mid is written and nothing is sent")
+        }
 
         // ---- 5b. DOWNLOAD (overnight plan §4-§6) against the fake app
         func errLog() -> [String] {

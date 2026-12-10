@@ -89,8 +89,7 @@ enum HelpText {
     static let color = HelpTip(title: "COLOR", body: "Pick the display colour. Reset to Amber.")
     static let report = HelpTip(title: "REPORT", body: "Email a report with log attached.")
     static var advanced: HelpTip { HelpTip(title: "ADVANCED", body: withKeys("Select to get the full Beat Key experience.", keys("advancedMode"))) }
-    /// The pocket's OPEN BEAT KEY ›.
-    static let openWindow = HelpTip(title: "OPEN BEAT KEY", body: "Open the full window: YouTube, MIDI export, chords.")
+    static let openWindow = HelpTip(title: "OPEN BEAT KEY", body: "Open the Beat Key window.")
     static let help = HelpTip(title: "HELP", body: "Help on. Hover for tips. Click to turn off.")
 
     // Advanced mode
@@ -99,7 +98,7 @@ enum HelpText {
     static var chords: HelpTip { HelpTip(title: "CHORDS", body: chordsBody()) }
     static let quality = HelpTip(title: "TRIAD · 7TH · 9TH", body: "Chord size: 3 notes, add 7th, add 7th and 9th.")
     static let voicing = HelpTip(title: "INVERSION", body: "Root position, 1st inversion, 2nd inversion. OPEN = spread.")
-    static let bars = HelpTip(title: "BAR", body: "Bars per chord when dragged out as MIDI.")
+    static let bars = HelpTip(title: "BAR", body: "Bars per chord, copied or dragged.")
     static let borrowed = HelpTip(title: "BORROWED", body: "Borrowed chords (modal interchange): parallel major/minor.")
     static let matchTo = HelpTip(title: "MATCH TO", body: "Pick your project's key. See the pitch to fit.")
     static let matchShift = HelpTip(title: "−6 … +6", body: "Semitones to pitch. The lit one fits.")

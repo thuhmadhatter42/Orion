@@ -5,16 +5,35 @@ struct ClipChord: Equatable {
     let bars: Int
 }
 
+extension ChordClip {
+    static func put(_ chord: ClipChord, on board: NSPasteboard = .general) -> Bool {
+        let bytes = MidiExport.data(bpm: nil, key: nil, trackName: "Beat Key", notes: chord.notes, noteTicks: ticks(bars: chord.bars), velocity: velocity)
+        board.clearContents()
+        return board.setData(bytes, forType: pasteboardMidiType)
+    }
+}
+
 protocol ClipWriter {
     var daw: DAW { get }
     func editorContains(_ point: CGPoint, in app: AXNode) -> Bool
     func editorHasFocus(in app: AXNode) -> Bool
+    var takesPaste: Bool { get }
+    func prepare(_ chord: ClipChord, pid: pid_t) throws
     func settleTrackDrop(in app: AXNode, pid: pid_t)
     func write(_ chord: ClipChord, at drop: CGPoint?, app: AXNode, pid: pid_t) throws
 }
 
+extension ClipWriter {
+    var takesPaste: Bool { true }
+    func prepare(_ chord: ClipChord, pid: pid_t) throws {}
+}
+
 enum ClipWriters {
-    static let all: [ClipWriter] = [LogicClipWriter.shared, LiveClipWriter.shared]
+    static let all: [ClipWriter] = [
+        LogicClipWriter.shared,
+        LiveClipWriter.shared,
+        ProToolsClipWriter.shared,
+    ]
 
     static func writer(pid: pid_t?) -> ClipWriter? {
         guard let pid, let app = NSRunningApplication(processIdentifier: pid),

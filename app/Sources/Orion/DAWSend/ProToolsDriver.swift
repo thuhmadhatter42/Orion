@@ -81,6 +81,27 @@ struct ProToolsDriver: DAWDriver {
     /// "SR_48000" -> 48000.
     static func parseRate(_ s: String) -> Double? { Double(s.replacingOccurrences(of: "SR_", with: "")) }
 
+    func editTool() throws -> EditTool { EditTool(try connect()) }
+
+    func editInsertion() throws -> String {
+        try connect().call(.getEditSelection, ["location_type": "TLType_BarsBeats"])["in_time"] as? String ?? "unknown"
+    }
+
+    struct EditTool {
+        let call: (PTSLClient.Command, [String: Any]) throws -> [String: Any]
+
+        init(_ client: PTSLClient) { call = { try client.call($0, $1) } }
+        init(call: @escaping (PTSLClient.Command, [String: Any]) throws -> [String: Any]) { self.call = call }
+
+        func selector() throws -> ToolSwitch {
+            let now = try call(.getEditTool, [:])
+            guard let held = now["current_setting"] as? String else { throw DAWError("Pro Tools did not say which Edit tool is on.") }
+            let selector = (now["possible_settings"] as? [String])?.first { $0.hasSuffix("_Selector") } ?? "ETool_Selector"
+            let set = { (tool: String) in _ = try call(.setEditTool, ["edit_tool": tool]) }
+            return ToolSwitch(held: held, selector: selector, from: "PTSL", set: set)
+        }
+    }
+
     private func connect() throws -> PTSLClient {
         let c = try PTSLClient(port: port)
         try c.register()

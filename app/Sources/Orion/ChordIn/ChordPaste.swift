@@ -89,7 +89,7 @@ final class ChordPaste {
     }
 
     private func frontWriterPid() -> pid_t? {
-        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, ClipWriters.writer(pid: pid) != nil else { return nil }
+        guard let pid = NSWorkspace.shared.frontmostApplication?.processIdentifier, ClipWriters.writer(pid: pid)?.takesPaste == true else { return nil }
         return pid
     }
 

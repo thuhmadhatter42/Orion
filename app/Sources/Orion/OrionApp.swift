@@ -286,6 +286,7 @@ struct OrionApp: App {
         PluginSendListener.shared.install()
         // DOWNLOAD from the plug-in: the app downloads, names, and imports into Pro Tools (PluginDownloadListener.swift).
         PluginDownloadListener.shared.install()
+        PluginChordListener.shared.install()
         // Is this the latest version? One Sparkle background check per launch (the same updater as
         // Check for Updates…); it only shows a window when a newer Beat Key exists.
         updater.checkInBackgroundAtLaunch()

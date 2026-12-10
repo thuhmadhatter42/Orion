@@ -256,9 +256,9 @@ final class HarmonyTests: XCTestCase {
     /// wording, copy without sound, is checked in plugin/test/face_test.swift).
     func testAppChordHelpSaysPlayAndCopy() {
         let c = Harmony.diatonic("C", quality: .triad)[0]
-        XCTAssertEqual(HelpText.chordTip(c.name), "\(c.name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW")
-        XCTAssertTrue(HelpText.chordHint().hasPrefix("Plays the chord and copies its MIDI clip"))
-        XCTAssertEqual(HelpText.chords.body, "Click to play and copy MIDI. Drag to drop a clip.")
+        XCTAssertEqual(HelpText.chordTip(c.name), "\(c.name): click to hear and copy it. Drag it into a track or MIDI editor.")
+        XCTAssertTrue(HelpText.chordHint().hasPrefix("Plays the chord and copies it as MIDI"))
+        XCTAssertEqual(HelpText.chords.body, "Click to hear and copy. Drag into a track or MIDI editor.")
         XCTAssertNil(PocketActions().copyChord)
     }
 

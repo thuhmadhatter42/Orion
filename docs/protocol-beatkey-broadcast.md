@@ -93,3 +93,18 @@ Plan `docs/plans/plugin-2026-11-19.md` §S1. No plug-in format can set the host'
 
 - App, beatkey.log (`[PluginSendListener]`, `[DAWSend]`): every request (`plug-in send: BPM 141.98 from com.ableton.live (pid …)`), every answer (`plug-in send answered (request …): ok|FAILED: …`), every refusal, a late driver result.
 - Plug-in, plugin.log: the press, the launch, the post, and one `SEND BPM <bpm>: [FAILED: ]<outcome> (session was <tempo>)` line per press.
+
+# Plug-in chords (Beat Key plug-in <-> Beat Key app)
+
+## `com.jshriver.orion.chord` (plug-in posts, no answer)
+
+| key | type | meaning |
+|---|---|---|
+| `proto` | Int | `1` |
+| `move` | String | `copied` or `dragged` |
+| `notes` | [Int] | 1-16 MIDI notes |
+| `bars` | Int | 1-16 |
+| `clipboard` | Int | `copied`: the clipboard's change count after the plug-in's copy; the app pastes only while it is still that |
+| `window` | [Double] | `dragged`: the plug-in window's x, y, width, height (top-left origin); a drop back inside it is a cancel |
+
+The plug-in always writes its `.mid` and clipboard. When the app is running it posts this as well, and the app does what it does for its own chord tiles (`ChordIn`).

@@ -42,12 +42,12 @@ extension HelpText {
     }
 
     // The app's chord click plays and copies; its keyboard is a piano (PlayToFind).
-    static func chordsBody() -> String { "Click to play and copy MIDI. Drag to drop a clip." }
+    static func chordsBody() -> String { "Click to hear and copy. Drag into a track or MIDI editor." }
     static func chordTip(_ name: String) -> String {
-        "\(name): click to play it and copy its MIDI clip, drag to drop the clip in your DAW"
+        "\(name): click to hear and copy it. Drag it into a track or MIDI editor."
     }
     static func chordHint() -> String {
-        "Plays the chord and copies its MIDI clip. Drag it into your DAW or Finder to drop the clip"
+        "Plays the chord and copies it as MIDI. Drag it into a track or MIDI editor"
     }
     static func keyboardBody() -> String { "Play A W S E D F T G Y H U J K. Z X: octave." }
 

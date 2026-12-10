@@ -26,7 +26,7 @@ final class LiveClipWriterTests: XCTestCase {
     }
 
     func testLiveIsOnTheListOfWriters() {
-        XCTAssertEqual(ClipWriters.all.map(\.daw), [.logic, .ableton])
+        XCTAssertTrue(ClipWriters.all.contains { $0.daw == .ableton })
     }
 
     func testDropCountsOnlyInsideTheNoteEditor() {
@@ -60,6 +60,12 @@ final class LiveClipWriterTests: XCTestCase {
         XCTAssertTrue(LiveRoll.couldHoldTheRoll(CGPoint(x: 800, y: 780), window: window))
         XCTAssertFalse(LiveRoll.couldHoldTheRoll(CGPoint(x: 800, y: 200), window: window))
         XCTAssertFalse(LiveRoll.couldHoldTheRoll(CGPoint(x: 800, y: 895), window: window))
+    }
+
+    func testLive10NeverTakesADropOnAPluginWindow() {
+        let live = CGRect(x: 0, y: 25, width: 1600, height: 875), plugin = CGRect(x: 400, y: 300, width: 376, height: 624)
+        XCTAssertEqual(LiveRoll.mainWindow(of: [plugin, live], under: CGPoint(x: 100, y: 800)), live)
+        XCTAssertNil(LiveRoll.mainWindow(of: [plugin, live], under: CGPoint(x: 500, y: 800)))
     }
 
     private func serve(_ port: UInt16, _ reply: @escaping (OSC.Message) -> OSC.Message) throws -> Int32 {

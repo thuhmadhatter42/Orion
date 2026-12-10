@@ -14,12 +14,12 @@ extension HelpText {
 
     // A plug-in's chord click copies, no sound (PluginFace.actions sets no playChord); its keyboard only
     // shows the scale (play-to-find is the app's: PlayToFind.swift).
-    static func chordsBody() -> String { "Click to copy MIDI. Drag to drop a clip." }
+    static func chordsBody() -> String { "Click to copy MIDI. Drag into a track or MIDI editor." }
     static func chordTip(_ name: String) -> String {
-        "\(name): click to copy its MIDI clip, drag to drop the clip in your DAW"
+        "\(name): click to copy it as MIDI. Drag it into a track or MIDI editor."
     }
     static func chordHint() -> String {
-        "Copies the chord's MIDI clip. Drag it into your DAW or Finder to drop the clip"
+        "Copies the chord as MIDI. Drag it into a track or MIDI editor"
     }
     static func keyboardBody() -> String { "The key's notes, lit on the keys." }
 }
