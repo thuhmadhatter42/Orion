@@ -156,13 +156,11 @@ struct Downloader {
 
     // MARK: the pieces (pure)
 
-    /// The strategies, in order: the non-cookie ones (never a browser's cookies), or exactly one
-    /// `--cookies <file>` attempt with the login Beat Key saved from its own login window.
     static func strategies(cookiesFile: URL?) -> [[String]] {
         if let c = cookiesFile { return [["--cookies", c.path]] }
-        return [["--extractor-args", "youtube:player_client=android"],
-                ["--extractor-args", "youtube:player_client=web"],
-                []]
+        return [[],
+                ["--extractor-args", "youtube:player_client=android"],
+                ["--extractor-args", "youtube:player_client=web"]]
     }
 
     static func downloadArgs(template: String, coverTemplate: String) -> [String] {
@@ -305,7 +303,7 @@ struct Downloader {
             let lastOut = meta.out.split(whereSeparator: \.isNewline).last.map(String.init) ?? ""
             guard code == 0, !lastOut.trimmingCharacters(in: .whitespaces).isEmpty,
                   let info = (try? JSONSerialization.jsonObject(with: Data(lastOut.utf8))) as? [String: Any] else {
-                metaErr = Downloader.lines(meta)
+                if metaErr.isEmpty { metaErr = Downloader.lines(meta) }
                 continue
             }
             let rawTitle = (info["title"] as? String).flatMap { $0.isEmpty ? nil : $0 }
@@ -318,7 +316,7 @@ struct Downloader {
                                 environment: environment, timeout: timeout)
             runs.append(dl)
             guard let dcode = dl.code else { return .failure(Downloader.timeoutMessage) }
-            guard dcode == 0 else { downloadErr = Downloader.lines(dl); continue }
+            guard dcode == 0 else { if downloadErr.isEmpty { downloadErr = Downloader.lines(dl) }; continue }
             // exit 0 = success; the path from --print, else the newest "<title>.*" in the folder
             let printed = dl.out.split(whereSeparator: \.isNewline).first.map { $0.trimmingCharacters(in: .whitespaces) } ?? ""
             let fm = FileManager.default
@@ -350,7 +348,6 @@ struct Downloader {
             }
             return .success(out)
         }
-        // a strategy that got as far as the download has the more useful error
         errs = reachedDownload ? downloadErr : metaErr
         return .failure(Downloader.explain(errs, url: url))
     }

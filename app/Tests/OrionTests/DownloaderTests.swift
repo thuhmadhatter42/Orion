@@ -59,8 +59,8 @@ final class DownloaderTests: XCTestCase {
 
     func testAppStrategiesNeverReadABrowser() {
         let s = Downloader.strategies(cookiesFile: nil)
-        XCTAssertEqual(s, [["--extractor-args", "youtube:player_client=android"],
-                           ["--extractor-args", "youtube:player_client=web"], []])
+        XCTAssertEqual(s, [[], ["--extractor-args", "youtube:player_client=android"],
+                           ["--extractor-args", "youtube:player_client=web"]])
         XCTAssertFalse(s.joined().contains("--cookies-from-browser"))
         XCTAssertEqual(Downloader.strategies(cookiesFile: URL(fileURLWithPath: "/x/youtube-cookies.txt")),
                        [["--cookies", "/x/youtube-cookies.txt"]])
