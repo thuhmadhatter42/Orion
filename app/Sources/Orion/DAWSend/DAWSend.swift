@@ -25,10 +25,10 @@ enum DAW: String, CaseIterable {
     /// Bundle-id prefixes, then app-name prefixes (versions put numbers in both).
     var bundlePrefixes: [String] {
         switch self {
-        case .proTools: return ["com.avid.ProTools"]
-        case .ableton: return ["com.ableton.live"]
+        case .proTools: return [SelectionHost.proTools.bundlePrefix]
+        case .ableton: return [SelectionHost.ableton.bundlePrefix]
         case .logic: return ["com.apple.logic"]
-        case .reaper: return ["com.cockos.reaper"]
+        case .reaper: return [SelectionHost.reaper.bundlePrefix]
         case .bitwig: return ["com.bitwig."]
         case .studioOne: return ["com.presonus.studioone", "com.fender.studiopro"]
         case .flStudio: return ["com.image-line.flstudio"]
@@ -38,10 +38,10 @@ enum DAW: String, CaseIterable {
     }
     var namePrefixes: [String] {
         switch self {
-        case .proTools: return ["Pro Tools"]
-        case .ableton: return ["Ableton Live", "Live"]
+        case .proTools: return SelectionHost.proTools.namePrefixes
+        case .ableton: return SelectionHost.ableton.namePrefixes
         case .logic: return ["Logic Pro"]
-        case .reaper: return ["REAPER"]
+        case .reaper: return SelectionHost.reaper.namePrefixes
         case .bitwig: return ["Bitwig Studio"]
         case .studioOne: return ["Studio One", "Studio Pro"]
         case .flStudio: return ["FL Studio"]
@@ -68,7 +68,7 @@ enum DAW: String, CaseIterable {
         }
     }
 
-    var canAnalyzeSelection: Bool { self == .proTools || self == .ableton || self == .reaper }
+    var canAnalyzeSelection: Bool { SelectionHost.of(bundleID: bundlePrefixes[0], name: "") != nil }
 }
 
 /// What gets sent: the reading's decimal BPM and top key.
@@ -269,16 +269,20 @@ enum DAWSendController {
             alert("No DAW is open", "Analyze Selection reads the selected clip in Pro Tools, Ableton Live or REAPER.")
             return
         }
+        selection(in: d) { o, files in
+            if o.ok, !files.isEmpty { Intake.receive(files, via: "daw selection") }
+            else {
+                AppLog.log("analyze selection in \(d.name) failed: \(o.ok ? "nothing came back" : o.message)")
+                alert("Could not read the selection in \(d.name)", o.ok ? "Nothing came back." : o.message)
+            }
+        }
+    }
+
+    static func selection(in d: DAW, _ done: @escaping (SendOutcome, [URL]) -> Void) {
         queue.async {
             var files: [URL] = []
             let o = run(d) { files = try DAWDrivers.driver(d).selectionAudio(); return "" }
-            DispatchQueue.main.async {
-                if o.ok, !files.isEmpty { Intake.receive(files, via: "daw selection") }
-                else {
-                    AppLog.log("analyze selection in \(d.name) failed: \(o.ok ? "nothing came back" : o.message)")
-                    alert("Could not read the selection in \(d.name)", o.ok ? "Nothing came back." : o.message)
-                }
-            }
+            DispatchQueue.main.async { done(o, files) }
         }
     }
 

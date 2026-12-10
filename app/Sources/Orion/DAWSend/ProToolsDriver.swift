@@ -17,7 +17,7 @@ struct ProToolsDriver: DAWDriver {
 
     func selectionAudio() throws -> [URL] {
         let c = try connect()
-        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("BeatKey-PT-\(UUID().uuidString)", isDirectory: true)
+        let dir = ProToolsDriver.exportFolder()
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         do {
             try c.call(.exportClipsAsFiles, ProToolsDriver.exportBody(dir))
@@ -27,6 +27,18 @@ struct ProToolsDriver: DAWDriver {
         let files = ProToolsDriver.audioFiles(in: dir)
         guard !files.isEmpty else { throw DAWError("Pro Tools exported nothing. Select an audio clip (not MIDI) and try again.") }
         return files
+    }
+
+    private static let exportPrefix = "BeatKey-PT-"
+
+    static func exportFolder() -> URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent(exportPrefix + UUID().uuidString, isDirectory: true)
+    }
+
+    static func discard(_ files: [URL]) {
+        for dir in Set(files.map { $0.deletingLastPathComponent() }) where dir.lastPathComponent.hasPrefix(exportPrefix) {
+            do { try FileManager.default.removeItem(at: dir) } catch { AppLog.log("ERROR analyze selection: \(dir.path) could not be removed: \(error)") }
+        }
     }
 
     static func exportBody(_ dir: URL) -> [String: Any] {

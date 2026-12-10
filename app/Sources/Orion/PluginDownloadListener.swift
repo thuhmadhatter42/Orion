@@ -1,51 +1,27 @@
 import AppKit
 import Foundation
 
-// DOWNLOAD from the plug-in, the app's half (overnight plan 2026-11-20 §4-§6). The plug-in posts
-// `com.jshriver.orion.download` with a link, an optional Pro Tools placement and its host; this
-// listener downloads with the app's own Swift downloader (CoreFileJobs: yt-dlp, then the core reads the
-// BPM + key and the file is named with them, exactly as the app's DOWNLOAD does), then
-//
-//   placement picked AND the host is Pro Tools -> PTSLImport.run (CId_Import) off the main thread
-//   anything else                              -> the file stays in Downloads and is shown in Finder
-//
-// and answers `com.jshriver.orion.downloaded`: progress lines (at least every `progressEvery` s, the
-// plug-in's quiet clock is 45 s) and ONE final reply (ok, message, path, imported, bpm, key).
-// Contract: BeatKeyShared/PluginDownload.swift.
-//
-//   a bad payload              -> final(no, the reason) when it has a requestID, else only logged
-//   a second request while one runs -> REFUSED, never queued: "Beat Key is already downloading."
-//                                 (one run at a time; the plug-in shows the line and J presses again.
-//                                 A queue would hold a host-side face waiting through two downloads
-//                                 with no way to cancel the second.)
-//   a link that needs a YouTube login -> retried once with the app's saved login, else the reason
-// Every failure writes ONE line to beatkey.log through PluginErrorLog (source=plugin, the request's
-// host name); every request and every answer also logs an app line ([PluginDownloadListener]).
-
 final class PluginDownloadListener {
     static let shared = PluginDownloadListener()
 
     typealias Transport = PluginSendListener.Transport
 
     static let busyLine = "Beat Key is already downloading. Try again when it's done."
+    static let readingLine = "Beat Key is already reading a file. Try again when it's done."
 
     private let transport: Transport
     private let makeJobs: () -> FileJobs
     private var jobsInstance: FileJobs?
-    /// Blocking, off the main thread: yt-dlp is seeded and no maintenance is running.
     private let prepare: () -> Void
-    /// The app's saved YouTube login (cookies file), nil = none.
     private let savedLogin: () -> URL?
     private let dropLogin: () -> Void
-    /// Touches ~/Downloads so macOS asks now (nil = no probe: tests, ORION_DOWNLOADS runs). Off main.
     private let downloadsProbe: (() -> Bool)?
-    /// Blocking, called off the main thread.
     private let importer: (URL, DownloadPlacement) -> PTSLImport.Outcome
-    /// Main thread.
     private let reveal: (URL) -> Void
+    private let selection: (DAW, @escaping (SendOutcome, [URL]) -> Void) -> Void
     private let progressEvery: TimeInterval
     private var installed = false
-    private var busy = false
+    private var running: Run?
 
     init(transport: Transport = .distributed,
          jobs: (() -> FileJobs)? = nil,
@@ -58,6 +34,7 @@ final class PluginDownloadListener {
          downloadsProbe: (() -> Bool)? = Engine.defaultProbe(),
          importer: @escaping (URL, DownloadPlacement) -> PTSLImport.Outcome = { PTSLImport.run(file: $0, placement: $1) },
          reveal: @escaping (URL) -> Void = { NSWorkspace.shared.activateFileViewerSelecting([$0]) },
+         selection: @escaping (DAW, @escaping (SendOutcome, [URL]) -> Void) -> Void = { DAWSendController.selection(in: $0, $1) },
          progressEvery: TimeInterval = 20) {
         self.transport = transport
         self.makeJobs = jobs ?? { CoreFileJobs(runtime: .appDefault()) }
@@ -67,10 +44,10 @@ final class PluginDownloadListener {
         self.downloadsProbe = downloadsProbe
         self.importer = importer
         self.reveal = reveal
+        self.selection = selection
         self.progressEvery = progressEvery
     }
 
-    /// Once, from OrionApp.launch (beside PluginSendListener).
     func install() {
         guard !installed else { return }
         installed = true
@@ -80,14 +57,14 @@ final class PluginDownloadListener {
 
     // MARK: one request
 
-    /// One run: what the timer and the failure paths need to know.
     private final class Run {
         let req: PluginDownload.Request
         let host: String
         var attempt = 0
         var stage = "starting"
         var usedLogin = false
-        var progressText = "Starting the download."
+        var progressText = ""
+        var clips = 1
         var timer: Timer?
         var finished = false
         init(_ req: PluginDownload.Request) {
@@ -96,7 +73,6 @@ final class PluginDownloadListener {
         }
     }
 
-    /// One request (main thread).
     func handle(_ info: [AnyHashable: Any]?) {
         let d = PluginDownload.Request.decode(info)
         guard let req = d.request else {
@@ -108,15 +84,17 @@ final class PluginDownloadListener {
             return
         }
         let run = Run(req)
-        AppLog.log("plug-in download: from \(run.host) (pid \(req.hostPid), request \(req.requestID.prefix(8))), placement \(req.placement?.wire ?? "none")")
-        guard !busy else {
-            AppLog.log("ERROR plug-in download refused: already downloading")
-            PluginErrorLog.write(.appListener, "download request refused: already downloading", host: run.host)
-            reply(.init(requestID: req.requestID, final: true, ok: false, message: PluginDownloadListener.busyLine))
+        AppLog.log("plug-in \(req.kind.word): from \(run.host) (pid \(req.hostPid), request \(req.requestID.prefix(8))), placement \(req.placement?.wire ?? "none")")
+        if let now = running {
+            let why = now.req.kind == .download ? "already downloading" : "already reading a file"
+            AppLog.log("ERROR plug-in \(req.kind.word) refused: \(why)")
+            PluginErrorLog.write(.appListener, "\(req.kind.word) request refused: \(why)", host: run.host)
+            reply(.init(requestID: req.requestID, final: true, ok: false,
+                        message: now.req.kind == .download ? PluginDownloadListener.busyLine : PluginDownloadListener.readingLine))
             return
         }
-        busy = true
-        progress(run, "Starting the download.")
+        running = run
+        progress(run, req.kind == .download ? "Starting the download." : PluginDownloadListener.stageText("analyzing"))
         let timer = Timer(timeInterval: progressEvery, repeats: true) { [weak self, weak run] _ in
             guard let self, let run, !run.finished else { return }
             self.reply(.progress(run.req.requestID, run.progressText))
@@ -124,6 +102,14 @@ final class PluginDownloadListener {
         RunLoop.main.add(timer, forMode: .common)
         run.timer = timer
 
+        switch req.kind {
+        case .download: prepareDownload(run)
+        case .importAudio: analyze([URL(fileURLWithPath: req.path)], run)
+        case .analyzeSelection: analyzeSelection(run)
+        }
+    }
+
+    private func prepareDownload(_ run: Run) {
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             guard let self else { return }
             if let probe = self.downloadsProbe, !probe() {
@@ -136,6 +122,65 @@ final class PluginDownloadListener {
             self.prepare()
             DispatchQueue.main.async { self.download(run, useLogin: false) }
         }
+    }
+
+    private func analyzeSelection(_ run: Run) {
+        guard let daw = DAW.from(bundleID: run.req.hostBundleID, name: run.req.hostName), daw.canAnalyzeSelection else {
+            let why = SelectionHost.refusal(run.req.hostName)
+            fail(run, .analyzeSelection, log: why, tell: why)
+            return
+        }
+        progress(run, "Getting the selection.")
+        selection(daw) { [weak self] o, files in
+            guard o.ok, !files.isEmpty else {
+                let why = o.ok ? "Nothing came back from \(daw.name)." : o.message
+                self?.fail(run, .analyzeSelection, log: why, tell: why)
+                return
+            }
+            run.clips = files.count
+            self?.analyze(files, run)
+        }
+    }
+
+    private func analyze(_ files: [URL], _ run: Run) {
+        let file = files[0], source = run.req.kind.source
+        let there = FileManager.default.fileExists(atPath: file.path)
+        guard there, !Faceplate.audioFiles([file]).isEmpty else {
+            fail(run, source, log: there ? "not audio (.\(file.pathExtension))" : "no file at \(file.path)",
+                 tell: there ? "Beat Key can't read that kind of file." : "That file is gone.")
+            ProToolsDriver.discard(files)
+            return
+        }
+        progress(run, PluginDownloadListener.stageText("analyzing"))
+        jobs.analyze([file], onEvent: { [weak self] e in
+            DispatchQueue.main.async {
+                switch e {
+                case .analyzed(let r): self?.analyzed(r, run)
+                case .error(let why): self?.fail(run, source, log: why, tell: why)
+                default: break
+                }
+            }
+        }, onExit: { [weak self] code in
+            DispatchQueue.main.async {
+                self?.fail(run, source, log: "the reader stopped with no answer (exit \(code))", tell: "Beat Key stopped before it read the file.")
+                ProToolsDriver.discard(files)
+            }
+        })
+    }
+
+    private func analyzed(_ r: Result, _ run: Run) {
+        guard let bpm = r.bpm.flatMap(Double.init), !r.keys.isEmpty else {
+            let denied = r.readError == "permission"
+            fail(run, run.req.kind.source, log: denied ? "macOS refused to let Beat Key read the file" : "no BPM or key in \(r.name)",
+                 tell: denied ? "macOS won't let Beat Key read \(r.name). Allow it in System Settings, Privacy & Security, Files and Folders."
+                              : "No BPM or key found in \(r.name). It may be too short.")
+            return
+        }
+        let reading = PluginReading(name: r.name, keys: r.keys.map { $0.0 }, percents: r.keys.map { Double($0.1) }, bpm: bpm,
+                                    bpmExact: r.bpmExact, tuningCents: r.tuningCents, chroma: r.chroma)
+        finish(run, .init(requestID: run.req.requestID, final: true, ok: true,
+                          message: run.clips > 1 ? "Read \(r.name), the first of \(run.clips) clips." : "Read \(r.name).",
+                          path: r.file.path, bpm: String(format: "%.2f", r.bpmExact ?? bpm), key: r.keys[0].0, reading: reading))
     }
 
     private var jobs: FileJobs {
@@ -165,14 +210,13 @@ final class PluginDownloadListener {
             run.stage = s
             progress(run, PluginDownloadListener.stageText(s))
         case .done(let r):
-            run.attempt += 1   // its exit code, arriving next, is nothing more
+            run.attempt += 1
             downloaded(r, run)
         case .error(let message):
             run.attempt += 1
             if run.stage == "downloading" {
                 fail(run, .download, log: "download failed: \(message)", tell: message)
             } else {
-                // yt-dlp finished; the core could not read the file, or it could not be named
                 fail(run, .download, log: "analyze failed after the download (stage \(run.stage)): \(message)", tell: message)
             }
         case .needsLogin(let reason, let message, let stale):
@@ -197,7 +241,6 @@ final class PluginDownloadListener {
              tell: "The downloader stopped unexpectedly (exit \(code)).")
     }
 
-    /// The file is on disk, named with its BPM and key.
     private func downloaded(_ r: Result, _ run: Run) {
         let file = r.file
         let bpm = r.bpmExact.map { String(format: "%.2f", $0) } ?? r.bpm ?? ""
@@ -242,18 +285,17 @@ final class PluginDownloadListener {
         finish(run, .init(requestID: run.req.requestID, final: true, ok: false, message: tell, path: path, imported: false, bpm: bpm, key: key))
     }
 
-    /// The one final reply of a run.
     private func finish(_ run: Run, _ r: PluginDownload.Reply) {
         guard !run.finished else { return }
         run.finished = true
         run.timer?.invalidate()
-        busy = false
         reply(r)
+        running = nil
     }
 
     private func reply(_ r: PluginDownload.Reply) {
         if r.final {
-            AppLog.log("plug-in download answered (request \(r.requestID.prefix(8))): \(r.ok ? "ok" : "FAILED"): \(r.message)")
+            AppLog.log("plug-in \(running?.req.kind.word ?? "download") answered (request \(r.requestID.prefix(8))): \(r.ok ? "ok" : "FAILED"): \(r.message)")
         }
         transport.post(PluginDownload.replyName, r.userInfo)
     }

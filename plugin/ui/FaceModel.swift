@@ -15,6 +15,7 @@ final class FaceModel: ObservableObject {
     @Published var pickFocused = false
     /// A DOWNLOAD is under way (the caps go dark).
     @Published private(set) var downloading = false
+    @Published private(set) var reading = false
     /// The DOWNLOAD menu is open (Pro Tools: where the beat goes).
     @Published var downloadMenuOpen = false
     /// The colour swatches are open (COLOR lights).
@@ -28,6 +29,11 @@ final class FaceModel: ObservableObject {
     /// Tests swap these (plugin/test/face_test.swift).
     var appEnv: AppHandoff.Env = .live
     var autoTuneURL: URL = AutoTuneSend.handoffURL
+    var pickAudio: (@escaping (URL?) -> Void) -> Void = { done in
+        let panel = AudioPanel.make(multiple: false)
+        panel.level = .modalPanel
+        panel.begin { done($0 == .OK ? panel.url : nil) }
+    }
 
     init(token: UInt64) {
         self.token = token
@@ -105,6 +111,75 @@ final class FaceModel: ObservableObject {
                      }).start()
     }
 
+    // MARK: IMPORT AUDIO, ANALYZE SELECTION
+
+    var canAnalyzeSelection: Bool {
+        let h = appEnv.host()
+        return !state.clips && SelectionHost.of(bundleID: h.bundleID, name: h.name) != nil
+    }
+
+    func importAudio() {
+        guard !downloading, !reading else { NSSound.beep(); return }
+        reading = true
+        pickAudio { [weak self] url in
+            guard let self else { return }
+            guard let url else {
+                self.reading = false
+                FaceLog.line(self.token, "import audio: cancelled in the file chooser")
+                return
+            }
+            guard !Faceplate.audioFiles([url]).isEmpty else {
+                self.reading = false
+                self.refuse(.importAudio, "Beat Key can't read that kind of file.", "not audio (.\(url.pathExtension))")
+                return
+            }
+            self.read(.importAudio, path: url.path)
+        }
+    }
+
+    func analyzeSelection() {
+        guard !downloading, !reading else { NSSound.beep(); return }
+        guard canAnalyzeSelection else {
+            let why = SelectionHost.refusal(appEnv.host().name)
+            refuse(.analyzeSelection, why, why)
+            return
+        }
+        reading = true
+        read(.analyzeSelection)
+    }
+
+    private func read(_ kind: PluginDownload.Kind, path: String = "") {
+        let token = self.token, host = appEnv.host().name
+        DownloadSend(token: token, kind: kind, path: path, env: appEnv,
+                     progress: { [weak self] p in self?.show(p, kind: .info, hold: 60) },
+                     done: { [weak self] r in
+                         let failure = r.ok ? FaceModel.give(r, kind, to: token, host: host) : r.message
+                         guard let self else { return }
+                         self.reading = false
+                         self.refresh()
+                         self.show(failure ?? r.message, kind: failure == nil ? .ok : .error, hold: failure == nil ? 6 : 20)
+                     }).start()
+    }
+
+    private static func give(_ r: PluginDownload.Reply, _ kind: PluginDownload.Kind, to token: UInt64, host: String) -> String? {
+        let why: String, line: String
+        if let x = r.reading {
+            if x.give(to: token, how: kind.button) { return nil }
+            (why, line) = ("the instance refused the reading or is closed", "Couldn't show that reading. Report sends the log.")
+        } else {
+            (why, line) = ("the app answered with no reading", "Beat Key app sent no reading. Update it?")
+        }
+        FaceLog.line(token, "\(kind.word) FAILED: \(why)")
+        PluginErrorLog.write(kind.source, why, host: host)
+        return line
+    }
+
+    private func refuse(_ kind: PluginDownload.Kind, _ text: String, _ why: String) {
+        show(text, kind: .error)
+        FaceLog.line(token, "\(kind.word) FAILED: \(why)")
+        PluginErrorLog.write(kind.source, why, host: appEnv.host().name)
+    }
+
     // MARK: the line
 
     func show(_ text: String, kind: FaceLine.Kind, detail: String? = nil, link: URL? = nil, hold: TimeInterval? = nil) {
@@ -121,8 +196,8 @@ final class FaceModel: ObservableObject {
         if !state.alive { return ("This instance is closed.", .error) }
         if !state.status.isEmpty { return (state.status, .error) }
         if state.error { return ("Analysis stopped. Report sends the log.", .error) }
+        if state.file != nil, !state.analyzing { return (state.clips ? "" : "Showing a file. NEW SONG listens again.", .info) }
         if state.clips {
-            // AudioSuite: readings come from Analyze on a selection; playback, bypass and silence play no part
             if state.analyzing { return ("Reading the selection…", .info) }
             if !state.hasReading { return ("Select a clip, then press Analyze.", .info) }
             return ("", .info)

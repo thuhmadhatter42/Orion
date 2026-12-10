@@ -27,7 +27,7 @@ final class FaceRenderTests: XCTestCase {
         s.readout = .result(r, page: nil, download: false, options: ResultOptions(
             factor: .one, tuning: Tuning.meter(12, reference: 440), onCycleTempo: {}, live: live))
         if surface == .suite { s.source = "AudioSuite selection"; s.sessionTempo = "128.00" }
-        if surface == .plugin { s.listening = true; s.source = "Track input"; s.sessionTempo = "128.00" }
+        if surface == .plugin { s.canAnalyzeSelection = true; s.listening = true; s.source = "Track input"; s.sessionTempo = "128.00" }
         return s
     }
 
@@ -72,7 +72,8 @@ final class FaceRenderTests: XCTestCase {
             (HelpText.listen, [.bar, .app]), (HelpText.source, [.bar, .app]), (HelpText.hold, [.bar, .app]),
             (HelpText.reset, FaceSurface.allCases), (HelpText.downloadFormat, [.bar, .app]), (HelpText.openAudio, [.app]),
             (HelpText.findKey, [.bar, .app]), (HelpText.showInFinder, [.app]), (HelpText.openWindow, [.bar]),
-            (HelpText.settings, [.bar, .app]), (HelpText.report, [.app, .plugin, .suite]), (HelpText.mini, [.bar, .app])]
+            (HelpText.settings, [.bar, .app]), (HelpText.report, [.app, .plugin, .suite]), (HelpText.mini, [.bar, .app]),
+            (HelpText.importAudio, [.plugin, .suite]), (HelpText.analyzeSelection, [.plugin])]
         for surface in FaceSurface.allCases {
             var s = sample(surface, advanced: true)
             s.help = true
@@ -111,6 +112,11 @@ final class FaceRenderTests: XCTestCase {
         live.listening = true
         live.level = 0.7
         try write(face(live), "bar-listening")
+        var noSelection = sample(.plugin, advanced: false)
+        noSelection.canAnalyzeSelection = false
+        XCTAssertEqual(NSHostingView(rootView: plain(noSelection).front.frame(width: FaceplateFace.frontWidth(.plugin))).fittingSize.height,
+                       FaceplateFace.size(.plugin, advanced: false).height, accuracy: 0.5)
+        try write(face(noSelection), "plugin-no-selection")
         var said = sample(.plugin, advanced: false)
         said.status = FaceStatus(text: "Beat Key's app did not answer. Open it and press the button again.", kind: .error)
         try write(face(said), "plugin-status")

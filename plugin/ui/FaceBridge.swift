@@ -213,6 +213,7 @@ struct FaceState: Equatable {
     var alive = false
     var key: String?
     var pin: String?
+    var file: String?
     var bpm: Double?
     var bpmExact = false
     var mult = 0
@@ -254,6 +255,8 @@ struct FaceState: Equatable {
         f.key = s.has_key != 0 ? cString(s.key) : nil
         let pin = cString(s.pin)
         f.pin = pin.isEmpty ? nil : pin
+        let file = cString(s.file)
+        f.file = file.isEmpty ? nil : file
         f.bpm = s.has_bpm != 0 && s.bpm.isFinite && s.bpm > 0 ? s.bpm : nil
         f.bpmExact = s.bpm_exact != 0
         f.mult = Int(s.tempo_mult)

@@ -16,7 +16,7 @@ struct FaceplateFace: View {
     }
 
     enum Cap: Hashable {
-        case analyzeFile, exportMidi, autoTune, daw, session
+        case analyzeFile, importAudio, analyzeSelection, exportMidi, autoTune, daw, session
     }
 
     static let padding: CGFloat = Theme.S.l
@@ -34,11 +34,13 @@ struct FaceplateFace: View {
     static func topInset(_ surface: FaceSurface) -> CGFloat {
         surface == .app ? FaceHeader.railInset + FaceHeader.railHeight + 14 : padding + FaceHeader.height + 15
     }
-    static func caps(_ surface: FaceSurface) -> [[Cap]] {
+    static func caps(_ surface: FaceSurface, canAnalyzeSelection: Bool = false) -> [[Cap]] {
         switch surface {
         case .bar: return [[.analyzeFile, .exportMidi], [.autoTune, .daw]]
         case .app: return [[.exportMidi, .autoTune, .daw]]
-        case .plugin, .suite: return [[.autoTune, .daw], [.session, .exportMidi]]
+        case .plugin:
+            return [canAnalyzeSelection ? [.importAudio, .analyzeSelection] : [.importAudio], [.autoTune, .daw], [.session, .exportMidi]]
+        case .suite: return [[.importAudio, .exportMidi], [.autoTune, .daw], [.session]]
         }
     }
     private static func stack(_ rows: Int) -> CGFloat { CGFloat(rows) * Theme.H.lg + CGFloat(max(0, rows - 1)) * gap }
@@ -168,7 +170,7 @@ struct FaceplateFace: View {
 
     private var caps: some View {
         VStack(spacing: FaceplateFace.gap) {
-            ForEach(FaceplateFace.caps(surface), id: \.self) { row in
+            ForEach(FaceplateFace.caps(surface, canAnalyzeSelection: state.canAnalyzeSelection), id: \.self) { row in
                 HStack(spacing: FaceplateFace.gap) {
                     ForEach(row, id: \.self) { cap($0).frame(maxWidth: .infinity) }
                 }
@@ -181,6 +183,12 @@ struct FaceplateFace: View {
         case .analyzeFile:
             ActionCap(title: "ANALYZE FILE", ready: !state.busy, label: "Analyze a file", action: actions.analyzeFile)
                 .helpTip(HelpText.findKey)
+        case .importAudio:
+            ActionCap(title: "IMPORT AUDIO", ready: !state.busy, label: "Import audio", action: actions.importAudio)
+                .helpTip(HelpText.importAudio)
+        case .analyzeSelection:
+            ActionCap(title: "ANALYZE SELECTION", ready: !state.busy, label: "Analyze the selection", action: actions.analyzeSelection)
+                .helpTip(HelpText.analyzeSelection)
         case .exportMidi:
             ExportMidiCap(state: state, action: actions.exportMidi, drag: actions.midiDrag)
         case .autoTune:

@@ -35,6 +35,7 @@ struct PocketState {
     var level: Float = 0
     var url = ""
     var busy = false
+    var canAnalyzeSelection = false
     var needsLogin = false
     var clipboardLink: String? = nil
     var daw: String? = nil

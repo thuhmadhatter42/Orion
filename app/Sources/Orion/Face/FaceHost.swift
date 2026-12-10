@@ -26,6 +26,7 @@ enum FaceSurface: Equatable, CaseIterable {
     var showsSettings: Bool { !inHost }
     var showsMini: Bool { !inHost }
     var showsFormat: Bool { !inHost }
+    var showsImportAudio: Bool { inHost }
 }
 
 struct LoginPrompt: Equatable {

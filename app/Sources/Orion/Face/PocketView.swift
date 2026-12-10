@@ -5,6 +5,8 @@ struct PocketActions {
     var setFactor: (TempoFactor) -> Void = { _ in }
     var page: (Int) -> Void = { _ in }
     var download: () -> Void = {}
+    var importAudio: () -> Void = {}
+    var analyzeSelection: () -> Void = {}
     var pasteAndDownload: (String) -> Void = { _ in }
     var openLogin: () -> Void = {}
     var toggleListen: () -> Void = {}
