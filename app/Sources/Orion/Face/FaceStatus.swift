@@ -1,26 +1,15 @@
 import SwiftUI
 
-// Two pieces of the shared face only a plug-in draws (overnight plan 2026-11-20 §3-§5):
-//   the status line: one plain line for what just happened (a download's progress, a send's result,
-//     a failure in words a customer can act on), in the row the app uses for Open Audio + FIND;
-//   the DOWNLOAD menu: where the beat goes in Pro Tools. The recent picks are listed as history,
-//     nothing is pre-selected, and nothing happens without a click (J: "keep the history, but not active").
-
-/// The face's one-line status (nil = none to show).
 struct FaceStatus: Equatable {
     enum Kind: Equatable { case info, ok, error }
     var text: String
     var kind: Kind = .info
-    /// The longer form (the tooltip; the log has the full line).
     var detail: String? = nil
 }
 
-/// The DOWNLOAD menu's contents: the recent picks (history, never pre-selected), every placement,
-/// and Save Only when the host is not Pro Tools or the user wants the file alone.
 struct DownloadMenu: Equatable {
     var history: [DownloadPlacement] = []
     var placements: [DownloadPlacement] = DownloadPlacement.all
-    /// The host can import (Pro Tools): the placements are offered; else only Save Only.
     var canImport = true
 
     static let title = "PUT IT IN PRO TOOLS"
@@ -29,33 +18,41 @@ struct DownloadMenu: Equatable {
     static let rowHeight: CGFloat = 22
 }
 
-/// The status line: an LCD strip, the display colour (red for a failure).
-struct StatusStrip: View {
+struct StatusLine: View {
     @Environment(\.palette) private var palette
-    let status: FaceStatus?
-    var placeholder = ""
+    let status: FaceStatus
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
-        let text = status?.text ?? placeholder
-        HStack(spacing: Theme.S.s) {
-            Text(text.uppercased())
-                .captionStyle()
-                .foregroundColor(status?.kind == .error ? Theme.redText : status?.kind == .ok ? palette.a1 : palette.a2)
-                .lineLimit(1).truncationMode(.middle)
-            Spacer(minLength: 0)
-        }
-        .padding(.horizontal, Theme.S.m)
-        .frame(height: Theme.H.lg)
-        .lcdGlass(radius: Theme.R.well)
-        .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
-        .nativeHelp(status?.detail ?? text)
-        .accessibilityElement(children: .ignore)
-        .accessibility(label: Text(text))
+        Text(status.text.uppercased())
+            .captionStyle()
+            .foregroundColor(status.kind == .error ? Theme.redText : status.kind == .ok ? palette.a1 : palette.a2)
+            .multilineTextAlignment(.center)
+            .lineLimit(2).minimumScaleFactor(0.7)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .nativeHelp(status.detail ?? status.text)
+            .accessibilityElement(children: .ignore)
+            .accessibility(label: Text(status.text))
     }
 }
 
-/// The DOWNLOAD menu, drawn by the face (so it looks like the faceplate and renders offscreen).
+struct SessionField: View {
+    @Environment(\.palette) private var palette
+    let tempo: String?
+
+    var body: some View {
+        HStack(spacing: 0) {
+            Text("SESSION \(tempo ?? "—")").labelStyle().foregroundColor(palette.a2)
+                .lineLimit(1).minimumScaleFactor(0.7)
+            Spacer(minLength: 0)
+        }
+        .padding(.horizontal, Theme.S.m)
+        .recessedField()
+        .helpBlocker()
+        .accessibilityElement(children: .ignore)
+        .accessibility(label: Text(tempo.map { "Session tempo \($0)" } ?? "No session tempo"))
+    }
+}
+
 struct DownloadMenuPanel: View {
     @Environment(\.palette) private var palette
     let menu: DownloadMenu

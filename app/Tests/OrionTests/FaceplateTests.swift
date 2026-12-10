@@ -18,37 +18,28 @@ final class FaceplateTests: XCTestCase {
         for s in [Theme.S.xs, Theme.S.s, Theme.S.m, Theme.S.l, Theme.S.xl, Theme.S.xxl] {
             XCTAssertEqual(s.truncatingRemainder(dividingBy: 4), 0)    // the 4/8 grid
         }
-        // the send row lines up with the cap column above it
-        XCTAssertEqual(FaceplateFace.sendWidth * 2 + FaceplateFace.gridGap * 2 + FaceplateFace.capWidth,
-                       FaceplateFace.moduleWidth)
     }
 
-    // J 2026-11-09: the narrower left column stays on the grid and its legends fit at full size
-    func testNarrowModuleStaysOnTheGridAndFits() {
-        for v in [FaceplateFace.moduleWidth, FaceplateFace.plateWidth(advanced: false),
-                  FaceplateFace.size.width, FaceplateFace.size.height, FaceplateFace.keyboardHeight,
-                  FaceplateFace.sendWidth, FaceplateFace.capWidth, ResultReadout.bpmWidth] {
-            XCTAssertEqual(v.truncatingRemainder(dividingBy: 4), 0, "\(v) is off the 4/8 grid")
-        }
+    func testLegendsFitTheirCaps() {
         let label = NSFont(name: "HelveticaNeue-Bold", size: Theme.T.labelSize)!
         func width(_ s: String) -> CGFloat {
             (s as NSString).size(withAttributes: [.font: label, .kern: Theme.T.labelTracking]).width
         }
-        for s in ["SEND TO PRO TOOLS", "SEND TO AUTO-TUNE", "SEND TO LOGIC PRO"] {
-            XCTAssertLessThanOrEqual(width(s), FaceplateFace.sendWidth - FaceplateFace.sendPadding * 2, s)
+        let app = (FaceplateFace.frontWidth(.app) - FaceplateFace.padding * 2 - FaceplateFace.gap * 2) / 3 - 4
+        let bar = (FaceplateFace.frontWidth(.bar) - FaceplateFace.padding * 2 - FaceplateFace.gap) / 2 - Theme.S.xs * 2
+        for s in ["SEND TO PRO TOOLS", "SEND TO AUTO-TUNE", "SEND TO LOGIC PRO", "EXPORT MIDI"] {
+            XCTAssertLessThanOrEqual(width(s), app, s)
+            XCTAssertLessThanOrEqual(width(s), bar, s)
         }
-        XCTAssertLessThanOrEqual(width("PASTE + DOWNLOAD"), FaceplateFace.capWidth - SSLCapStyle.sidePadding * 2)
-        // the keyboard: taller for its width than the 456 x 84 it was
-        let keys = FaceplateFace.moduleWidth - Theme.S.lcd * 2
-        XCTAssertLessThan(keys / FaceplateFace.keyboardHeight, 456.0 / 84.0)
+        XCTAssertLessThanOrEqual(width("PASTE + DOWNLOAD"), FaceplateFace.capWidth - Theme.S.xs * 2)
     }
 
     // J 2026-11-09: "put that line in the middle of the tuning in the center" (of the panel)
     // J 2026-11-09 03:42: "the certainty percent ... is closer to the next key than to the key it's
     // talking about". Each percent sits nearer its own name than the next group, with room to spare.
     func testTopKeysPercentSitsWithItsOwnKey() {
-        let window = ResultReadout.innerWidth
-        let pocket = Pocket.width - Theme.S.l * 4                    // plate padding + glass padding
+        let window = FaceplateFace.frontWidth(.app) - (FaceplateFace.padding + LCD.padding) * 2
+        let pocket = FaceplateFace.frontWidth(.bar) - (FaceplateFace.padding + LCD.padding) * 2
         let readings: [[(String, Int)]] = [[("Ab", 85), ("Db", 9), ("Fm", 2)],
                                            [("C#m", 64), ("G#m", 18), ("Ebm", 9)],
                                            [("Ebm", 100), ("Gb", 100), ("Bbm", 100)]]
@@ -71,105 +62,13 @@ final class FaceplateTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(TopKeys.groupGap, (TopKeys.rankGap + TopKeys.percentGap) * 2)
     }
 
-    // J 2026-11-09 14:23: the BPM and the dial bigger, the BPM on the glass's left text edge, the
-    // pair centred between the glass's top edge and the hairline
-    func testReadoutGroupIsBiggerAndCentredInItsBand() {
-        XCTAssertGreaterThan(ResultReadout.dialSide, 128)            // 0.1.52's dial
-        XCTAssertGreaterThan(ResultReadout.dialSide, Dial.side)      // the pocket keeps its own
-        XCTAssertGreaterThan(ResultReadout.bpmSize, Theme.T.heroSize)
-        XCTAssertGreaterThan(ResultReadout.dialKeySize, Theme.T.keySize)
-        // the BPM column starts on the text edge and the dial ends on the other one
-        XCTAssertEqual(ResultReadout.bpmWidth + ResultReadout.groupGap + ResultReadout.dialSide, ResultReadout.innerWidth)
-        // the dial centred in the band: the same room above and below, and some of it
-        let gap = (LCD.bandHeight - ResultReadout.dialSide) / 2
-        XCTAssertGreaterThanOrEqual(gap, Theme.S.m)
-        // the tallest BPM column (label, number, the file's two lines) fits beside the dial
-        let column = Theme.H.sm + Theme.S.s + ResultReadout.bpmSize * 0.9 + Theme.S.m + Theme.H.xs * 2 + Theme.S.xs
-        XCTAssertLessThanOrEqual(column, ResultReadout.dialSide)
-        // "188.88" at the bigger size and the Advanced chips fit the column
-        let whole = NSFont(name: "HelveticaNeue-Bold", size: ResultReadout.bpmSize)!
-        let frac = NSFont(name: "HelveticaNeue-Bold", size: Theme.T.keySize)!
-        let w = ("188" as NSString).size(withAttributes: [.font: whole, .kern: ResultReadout.bpmSize * 0.02]).width
-            + (".88" as NSString).size(withAttributes: [.font: frac]).width
-        XCTAssertLessThan(w, ResultReadout.bpmWidth)
-        for v in [ResultReadout.dialSide, ResultReadout.groupGap, ResultReadout.bpmSize, ResultReadout.dialKeySize,
-                  LCD.topHeight] {
-            XCTAssertEqual(v.truncatingRemainder(dividingBy: 4), 0, "\(v) is off the 4/8 grid")
-        }
-    }
-
-    // J 2026-11-09 14:23: every footer action one chip. Option C (J 2026-11-22): the pocket's row is
-    // SETTINGS · HELP · OPEN BEAT KEY ›, measured to fit its 344 pt
-    func testFooterChipsFitThePocket() {
-        XCTAssertEqual(PocketFooter.chipTitles, ["SETTINGS", "HELP", "OPEN BEAT KEY ›"])
-        XCTAssertEqual(PocketFooter.usable, 344)
-        XCTAssertTrue(PocketFooter.fits)
-        XCTAssertLessThanOrEqual(PocketFooter.width, PocketFooter.usable)
-        // the row is SETTINGS, HELP, Spacer(min gap), OPEN: three HStack spacings plus the spacer's minimum
-        let chips = PocketFooter.chipTitles.map { FooterChip.width($0) }.reduce(0, +)
-        XCTAssertEqual(PocketFooter.width, chips + PocketFooter.gap * 4)
-        for t in PocketFooter.chipTitles {
-            XCTAssertEqual(FooterChip.width(t), FooterChip.textWidth(t) + FooterChip.padding * 2, t)
-        }
-        // the window's row: every chip (REPORT too) and ADVANCED, inside the plate's text edges
-        let window = FooterMetrics.items(settings: true).map { $0.width }.reduce(0, +)
-            + FooterMetrics.spacing * CGFloat(FooterMetrics.items(settings: true).count - 1)
-        XCTAssertLessThanOrEqual(window, FaceplateFace.plateWidth(advanced: false) - PlateGeometry.padding * 2 - FooterMetrics.inset * 2)
-    }
-
-    /// The footer row (window and plug-in, default and Advanced) must keep every item off the plate's
-    /// bottom corner screws and inside the same inset on both sides. 0.1.82 added REPORT without
-    /// re-measuring: the row grew 495 pt into 432 and RECENT and ADVANCED sat on the screws.
-    @MainActor
-    func testFooterItemsClearTheScrews() {
-        let pad = PlateGeometry.padding, inset = FooterMetrics.inset, h = Theme.H.xs
-        for advanced in [false, true] {
-            for settings in [true, false] {
-                let tag = "advanced \(advanced), settings \(settings)"
-                let plateW = FaceplateFace.plateWidth(advanced: advanced)
-                let plateH = FaceplateFace.plateHeight
-                let items = FooterMetrics.items(settings: settings)
-                let left = pad + inset, right = plateW - pad - inset
-                let y = plateH - pad - h
-                // the real view's natural width agrees with the measures, and fits
-                let host = NSHostingView(rootView: FaceplateFooter(state: {
-                    var st = PocketState(); st.advanced = advanced
-                    st.surface = settings ? .app : .plugin
-                    return st
-                }()))
-                let natural = host.fittingSize.width
-                let measured = items.map { $0.width }.reduce(0, +) + FooterMetrics.spacing * CGFloat(items.count) + inset * 2
-                XCTAssertEqual(natural, measured, accuracy: 1.5, "measures differ from the view, \(tag)")
-                XCTAssertLessThanOrEqual(natural, plateW - pad * 2 + 0.5, "footer wider than the plate's content, \(tag)")
-                // every item: inside the inset, clear of every screw (and its halo)
-                var x = left
-                var frames: [(String, CGRect)] = []
-                for it in items.dropLast() {
-                    frames.append((it.title, CGRect(x: x, y: y, width: it.width, height: h)))
-                    x += it.width + FooterMetrics.spacing
-                }
-                let adv = items[items.count - 1]
-                frames.append((adv.title, CGRect(x: right - adv.width, y: y, width: adv.width, height: h)))
-                XCTAssertLessThanOrEqual(x - FooterMetrics.spacing, right - adv.width - FooterMetrics.spacing + 0.5,
-                                         "items run into ADVANCED, \(tag)")
-                for (t, f) in frames {
-                    XCTAssertGreaterThanOrEqual(f.minX, left - 0.01, "\(t) left of the inset, \(tag)")
-                    XCTAssertLessThanOrEqual(f.maxX, right + 0.01, "\(t) right of the inset, \(tag)")
-                    for s in PlateGeometry.screwRects(width: plateW, height: plateH) {
-                        XCTAssertFalse(f.intersects(s), "\(t) \(f) sits on a screw \(s), \(tag)")
-                    }
-                }
-            }
-        }
-    }
-
     func testTuningTrackCentreIsThePanelCentre() {
-        let strip = FaceplateFace.moduleWidth - Theme.S.lcd * 2       // the window's LCD inside its padding
+        let strip = FaceplateFace.frontWidth(.app) - (FaceplateFace.padding + LCD.padding) * 2
         let l = TuningMeterRow.layout(width: strip)
         // the glass pads both sides alike, so the strip's centre is the panel's centre
-        XCTAssertEqual(Theme.S.lcd + l.trackCentre, FaceplateFace.moduleWidth / 2)
+        XCTAssertEqual(FaceplateFace.padding + LCD.padding + l.trackCentre, FaceplateFace.frontWidth(.app) / 2)
         XCTAssertEqual(l.trackCentre, strip / 2)
-        XCTAssertGreaterThan(l.trackWidth, 160)
+        XCTAssertGreaterThanOrEqual(l.trackWidth, 160)
         for w: CGFloat in [strip, 312, 344, 401] {                     // the pocket's strip too
             let m = TuningMeterRow.layout(width: w)
             XCTAssertEqual(m.trackCentre, w / 2, "width \(w)")

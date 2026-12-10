@@ -1,24 +1,32 @@
 import AppKit
 import SwiftUI
 
-/// The recessed `#050505` field holding the link.
-struct LinkField: View {
+extension View {
+    func recessedField() -> some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
+        return frame(height: Theme.H.lg)
+            .background(Theme.panelDeep.clipShape(shape))
+            .innerShadow(shape, Color.black.opacity(0.9), blur: 5, y: 2)
+            .ring(radius: Theme.R.well, spread: 1, Theme.black)
+            .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
+    }
+}
+
+struct LinkField<Trailing: View>: View {
     @Environment(\.palette) private var palette
     @Binding var text: String
     @Binding var focused: Bool
     let onSubmit: () -> Void
+    @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
-        field
-            .padding(.horizontal, 12)
-            .frame(height: Theme.H.lg)
-            .background(Theme.panelDeep.clipShape(shape))
-            .innerShadow(shape, Color.black.opacity(0.9), blur: 5, y: 2)
-            .ring(radius: Theme.R.well, spread: 1, Theme.black)
-            // `0 1px 0 rgba(255,255,255,.05)`: a lip of light under the recess
-            .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
-            // the focus ring while the field waits for a link
+        HStack(spacing: Theme.S.xs) {
+            field
+            trailing()
+        }
+            .padding(.horizontal, 9)
+            .recessedField()
             .overlay(shape.stroke(palette.a3, lineWidth: 2).padding(-2)
                 .opacity(focused && text.isEmpty ? 1 : 0))
             .helpTip(HelpText.linkField)
@@ -26,7 +34,6 @@ struct LinkField: View {
 
     @ViewBuilder private var field: some View {
         if Pocket.snapshot {
-            // ImageRenderer cannot draw the NSTextField: the text drawn here, in the same recess
             Text(text.isEmpty ? "Enter YouTube link here" : text)
                 .font(Theme.T.body)
                 .foregroundColor(text.isEmpty ? Theme.textLo : Theme.textHi)
@@ -38,9 +45,6 @@ struct LinkField: View {
     }
 }
 
-/// The second row's recessed field: "Open Audio..." until audio is picked, then its name.
-/// Click (or Space / Return while it is focused and empty) opens the audio-only open panel.
-/// Return with audio picked = ANALYZE.
 struct AudioPickField: View {
     @Environment(\.palette) private var palette
     let label: String?
@@ -56,16 +60,11 @@ struct AudioPickField: View {
                 .foregroundColor(label == nil ? Theme.textLo : Theme.textHi)
                 .lineLimit(1).truncationMode(.middle)
                 .frame(maxWidth: .infinity, alignment: .leading)
-            // the field's own small affordance: a folder-open chevron in faint amber
             Text("···").labelStyle()
-                .foregroundColor(palette.a3)
+                .foregroundColor(palette.a2)
         }
         .padding(.horizontal, 12)
-        .frame(height: Theme.H.lg)
-        .background(Theme.panelDeep.clipShape(shape))
-        .innerShadow(shape, Color.black.opacity(0.9), blur: 5, y: 2)
-        .ring(radius: Theme.R.well, spread: 1, Theme.black)
-        .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
+        .recessedField()
         .overlay(Pocket.snapshot ? nil : PickControl(focused: $focused, onOpen: onOpen, onSubmit: onSubmit))
         .overlay(shape.stroke(palette.a3, lineWidth: 2).padding(-2).opacity(focused ? 1 : 0)
             .allowsHitTesting(false))
@@ -73,7 +72,6 @@ struct AudioPickField: View {
     }
 }
 
-/// The picker field's input: a key-view NSView (Tab reaches it) that takes the click and keys.
 struct PickControl: NSViewRepresentable {
     @Binding var focused: Bool
     let onOpen: () -> Void
@@ -113,16 +111,14 @@ final class PickNSView: NSView {
     }
     override func keyDown(with e: NSEvent) {
         switch e.keyCode {
-        case 36, 76: onSubmit?()        // Return / Enter
-        case 49: onOpen?()              // Space
+        case 36, 76: onSubmit?()
+        case 49: onOpen?()
         default: super.keyDown(with: e)
         }
     }
     override func accessibilityPerformPress() -> Bool { onOpen?(); return true }
 }
 
-/// An NSTextField so the caret is amber, the placeholder is faint grey and Return
-/// submits, on macOS 11 (SwiftUI's TextField has none of these there).
 struct URLTextField: NSViewRepresentable {
     @Binding var text: String
     @Binding var focused: Bool
@@ -149,7 +145,7 @@ struct URLTextField: NSViewRepresentable {
         f.delegate = context.coordinator
         f.onFocus = { context.coordinator.setFocused(true) }
         f.setAccessibilityLabel("YouTube link")
-        f.unregisterDraggedTypes()   // a dropped file goes to the window (analyze), not into the field
+        f.unregisterDraggedTypes()
         f.caret = palette.amberNS
         return f
     }
@@ -157,7 +153,7 @@ struct URLTextField: NSViewRepresentable {
     func updateNSView(_ f: AmberCaretField, context: Context) {
         context.coordinator.parent = self
         if f.stringValue != text { f.stringValue = text }
-        if f.caret != palette.amberNS { f.caret = palette.amberNS }   // a new display colour, caret and all
+        if f.caret != palette.amberNS { f.caret = palette.amberNS }
     }
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
@@ -184,7 +180,6 @@ struct URLTextField: NSViewRepresentable {
 
 final class AmberCaretField: NSTextField {
     var onFocus: (() -> Void)?
-    /// The caret's colour: the display colour, handed in by URLTextField from its palette.
     var caret: NSColor = Accent.amber.nsColor {
         didSet { (currentEditor() as? NSTextView)?.insertionPointColor = caret }
     }
@@ -199,90 +194,63 @@ final class AmberCaretField: NSTextField {
     }
 }
 
-/// The pale SSL-style key cap, three states (design pass F7): ready (white, tinted by CapWhite, dark legend), lit
-/// (amber) and unavailable: the same cap at full strength, a touch darker, no shine, its
-/// legend dimmed. The cap never goes see-through (a faded cap reads as broken, not off).
 struct SSLCapStyle: ButtonStyle {
-    let lit: Bool
-    /// A pale cap that can be pressed now (full strength, not lit): the popover's action caps.
+    var lit = false
+    var on = false
     var ready = false
-    /// The cap's outer height, its one ring included: H.lg beside a field, H.md for send caps.
     var height: CGFloat = SSLCapStyle.height
-    /// Square caps (the icon-only reset key) drop the side padding.
     var padding: CGFloat = SSLCapStyle.sidePadding
 
-    /// Send / action caps (J 2026-11-09: smaller caps, bigger legends); caps in a field's row
-    /// pass Theme.H.lg so they stand as tall as the field.
-    static let height: CGFloat = Theme.H.md
+    static let height: CGFloat = Theme.H.lg
     static let sidePadding: CGFloat = 10
     static let ring: CGFloat = 1
 
-    /// The cap's legend: T.label, 11 pt bold, .08em (Text-only tracking is the macOS 11 way).
     static func label(_ s: String) -> Text { Text(s).labelStyle() }
 
     func makeBody(configuration: Configuration) -> some View {
-        CapBody(label: configuration.label, pressed: configuration.isPressed, lit: lit, ready: ready,
-                height: height, padding: padding)
+        CapBody(label: configuration.label, pressed: configuration.isPressed, style: self)
     }
 }
 
-/// The cap itself (a view, so it can track the hover).
 private struct CapBody<Label: View>: View {
     @Environment(\.palette) private var palette
     let label: Label
     let pressed: Bool
-    let lit: Bool
-    let ready: Bool
-    let height: CGFloat
-    let padding: CGFloat
+    let style: SSLCapStyle
     @State private var hover = false
 
     var body: some View {
-        let r = Theme.R.cap
+        let r = Theme.R.key
         let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
-        let on = lit || ready
-        return label   // a Text set by SSLCapStyle.label, or an icon
-            .foregroundColor(lit ? palette.accent.litCap.legend.color : on ? palette.cap.legend : palette.cap.legendDim)
-            .shadow(color: Color.white.opacity(lit ? 0.35 : on ? 0.5 : 0.2), radius: 0, y: 1)
-            .padding(.horizontal, padding)
-            .frame(height: height - SSLCapStyle.ring * 2)
-            .background(
-                ZStack(alignment: .top) {
-                    if lit {
-                        let c = palette.accent.litCap   // the display colour (COLOR)
-                        Theme.vertical([(c.top.color, 0), (c.mid.color, 0.45), (c.bottom.color, 1)])
-                    } else if on {
-                        let c = palette.cap.ready
-                        Theme.vertical([(c[0], 0), (c[1], 0.45), (c[2], 1)])
-                    } else {
-                        let c = palette.cap.unavailable
-                        Theme.vertical([(c[0], 0), (c[1], 0.45), (c[2], 1)])
-                    }
-                    // the cap's top shine (an unavailable cap has none)
-                    if on {
-                        GeometryReader { g in
-                            Theme.vertical([(Color.white.opacity(0.55), 0), (Color.white.opacity(0), 1)])
-                                .clipShape(RoundedRectangle(cornerRadius: 2))
-                                .frame(width: g.size.width * 0.84, height: g.size.height * 0.36)
-                                .offset(x: g.size.width * 0.08, y: 2)
-                        }
-                    }
-                }
-                .clipShape(shape))
-            .innerShadow(shape, Color.white.opacity(lit ? 0.6 : on ? 0.85 : 0.4), blur: lit ? 2 : 1, y: 1)
-            .innerShadow(shape, Color.black.opacity(lit ? 0.2 : 0.28), blur: 7, y: -5)
-            .brightness(pressed ? -0.08 : (hover && on ? 0.04 : 0))
-            .offset(y: pressed ? 1 : 0)
-            // one ring and one drop shadow (depth budget: chassis, wells, caps)
-            .ring(radius: r, spread: SSLCapStyle.ring, Theme.hex(0x0a0a0b))
-            .background(Group {
-                if !lit {
-                    shape.fill(Color.black.opacity(0.6)).padding(-SSLCapStyle.ring).offset(y: 2).blur(radius: 1.5)
-                }
-            })
-            // a lit cap glows (the house glow module draws it; High Contrast: none)
-            .paletteGlow(HouseGlow.Full.litButton, palette, active: lit)
+        return label
+            .foregroundColor(legend)
+            .padding(.horizontal, style.padding)
+            .frame(height: style.height)
+            .background(fill.clipShape(shape))
+            .innerShadow(shape, pressed ? Color.black.opacity(0.6) : Color.white.opacity(style.lit ? 0.4 : 0.14),
+                         blur: pressed ? 4 : 0, y: pressed ? 2 : 1)
+            .ring(radius: r, spread: SSLCapStyle.ring, Theme.black)
+            .background(shape.fill(Color.black.opacity(0.5)).padding(-SSLCapStyle.ring).offset(y: 2).blur(radius: 1.5))
+            .paletteGlow(radius: 5, opacity: 0.3, palette, active: style.lit)
+            .contentShape(shape)
             .onHover { hover = $0 }
             .animation(Theme.Motion.hover, value: hover)
+    }
+
+    private var legend: Color {
+        if style.lit { return palette.accent.litCap.legend.color }
+        if style.on { return palette.a1 }
+        guard style.ready else { return Theme.capLegend.opacity(palette.highContrast ? 0.7 : 0.45) }
+        return hover || palette.highContrast ? .white : Theme.capLegend
+    }
+
+    private var fill: LinearGradient {
+        if style.lit {
+            let c = palette.accent.litCap
+            return pressed ? Theme.vertical([(c.bottom.color, 0), (c.mid.color, 1)])
+                           : Theme.vertical([(c.top.color, 0), (c.mid.color, 0.4), (c.bottom.color, 1)])
+        }
+        return pressed ? Theme.vertical([(Theme.capLow, 0), (Theme.capMid, 1)])
+                       : Theme.vertical([(Theme.capTop, 0), (Theme.capMid, 0.45), (Theme.capLow, 1)])
     }
 }

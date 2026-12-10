@@ -16,6 +16,11 @@ enum Theme {
     static let textLo = rgb(235, 235, 240, 0.5)
     static let textFaint = rgb(235, 235, 240, 0.28)
     static let panelDeep = hex(0x050505)
+    static let capTop = hex(0x3b3a38)
+    static let capMid = hex(0x2a2928)
+    static let capLow = hex(0x201f1e)
+    static let capLegend = hex(0xd8cfbd)
+    static let facePlate = vertical([(hex(0x28282b), 0), (hex(0x18181a), 0.45), (hex(0x18181a), 1)])
     static let black = hex(0x000000)                   // rings and shadows only, never a surface
 
     /// The faceplate grey, the one token: the window's plate, the pocket's plate and (through
@@ -114,7 +119,7 @@ enum Theme {
     /// Four control heights, nothing else: fields and the caps beside them, send / action caps,
     /// chips and menus, inline pills.
     enum H {
-        static let lg: CGFloat = 36
+        static let lg: CGFloat = 30
         static let md: CGFloat = 28
         static let sm: CGFloat = 20
         static let xs: CGFloat = 16
@@ -124,6 +129,7 @@ enum Theme {
     enum R {
         static let plate: CGFloat = 12
         static let well: CGFloat = 6
+        static let key: CGFloat = 5
         static let cap: CGFloat = 3
     }
 

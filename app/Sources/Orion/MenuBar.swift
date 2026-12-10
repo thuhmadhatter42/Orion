@@ -144,10 +144,12 @@ final class StatusItemController: NSObject, NSMenuDelegate {
             }
             .store(in: &bag)
 
-        let actions = PocketActions.wired(surface: "pocket", engine: engine, model: model, live: live, tuning: tuning,
+        var actions = PocketActions.wired(surface: "pocket", engine: engine, model: model, live: live, tuning: tuning,
                                           recents: recents, extras: extras, toggleListening: toggleListening,
                                           newSong: newSong, toggleHold: toggleHold, showAgain: showAgain,
                                           close: { [weak self] in self?.closePopover() })
+        actions.wireHarmony(surface: "pocket", engine: engine, model: model, live: live, display: display)
+        actions.toggleAdvanced = { display.advanced.toggle() }
         let root = PocketContainer(engine: engine, model: model, live: live, tuning: tuning, recents: recents,
                                    display: display, shortcuts: shortcuts, extras: extras, actions: actions) { [weak self] size in
             guard let self = self, size.width > 0, size.height > 0 else { return }
@@ -510,7 +512,6 @@ final class PocketExtras: ObservableObject {
     }
 }
 
-/// The popover's root: observes the app's objects and hands PocketView plain values.
 struct PocketContainer: View {
     @ObservedObject var engine: Engine
     @ObservedObject var model: FaceplateModel
@@ -523,17 +524,18 @@ struct PocketContainer: View {
     @ObservedObject private var spelling = SpellingSettings.shared
     @ObservedObject private var watcher = DAWWatcher.shared
     @ObservedObject private var help = HelpSettings.shared
+    @ObservedObject private var mini = MiniController.shared
+    @ObservedObject private var accent = AccentSettings.shared
+    @ObservedObject private var downloadFormat = DownloadFormatSettings.shared
+    @State private var fieldFocused = false
     let actions: PocketActions
     let onSize: (CGSize) -> Void
-    /// A file hovers over the open popover: the drop zone lights (the window's drop ring is its own,
-    /// FaceplateModel.dropTargeted).
     @State private var dropTargeted = false
 
     var body: some View {
-        PocketView(state: state, actions: actions)
-            .paletteRoot(display: display)   // the display colour and High Contrast for every view below
-            .environment(\.liveLevel, live.meter)   // the meter ticks on its own (LiveLevel)
-            // files dropped anywhere on the open popover (the drop zone shows it): one drop target
+        PocketView(state: state, url: $model.url, fieldFocused: $fieldFocused, actions: actions)
+            .paletteRoot(display: display)
+            .environment(\.liveLevel, live.meter)
             .acceptsFileDrops(via: "pocket", isTargeted: $dropTargeted)
             .fixedSize()
             .background(GeometryReader { g in Color.clear.preference(key: PocketSizeKey.self, value: g.size) })
@@ -544,6 +546,8 @@ struct PocketContainer: View {
         var s = PocketState.make(engine: engine, model: model, live: live, tuning: tuning, recents: recents, display: display,
                                  shortcuts: shortcuts, extras: extras, spelling: spelling, daw: watcher.target?.name)
         s.dropTargeted = dropTargeted
+        s.miniOpen = mini.isOpen
+        s.colorOpen = accent.panelOpen
         return s
     }
 }

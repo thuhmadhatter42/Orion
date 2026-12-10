@@ -61,13 +61,13 @@ final class ColourShotsRenderTests: XCTestCase {
         try save(wheel, "beat-key-0187-c-advanced-wheel-teal")
 
         let match = try render(window(adv), violet)
-        try save(try crop(match, x: 1010, y: 735, w: 880, h: 570), "beat-key-0187-d-chords-match-to-orange")
+        try save(try crop(match, x: 928, y: 660, w: 800, h: 620), "beat-key-0187-d-chords-match-to-orange")
 
         let link = try render(window(file), red)
-        try save(try crop(link, x: 30, y: 1004, w: 964, h: 268), "beat-key-0187-e-link-field-red")
+        try save(try crop(link, x: 0, y: 850, w: 928, h: 240), "beat-key-0187-e-link-field-red")
 
         let send = try render(window(file), lime)
-        try save(try crop(send, x: 30, y: 1318, w: 964, h: 132), "beat-key-0187-f-send-buttons-lime")
+        try save(try crop(send, x: 0, y: 1120, w: 928, h: 100), "beat-key-0187-f-send-buttons-lime")
 
         let panel = NSColorPanel.shared
         panel.mode = .wheel

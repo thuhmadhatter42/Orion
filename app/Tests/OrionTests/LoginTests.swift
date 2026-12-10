@@ -157,13 +157,6 @@ final class LoginTests: XCTestCase {
         XCTAssertEqual(off.0, "THIS VIDEO IS AGE-RESTRICTED"); XCTAssertEqual(off.1, "BEAT KEY CAN'T DOWNLOAD IT")
     }
 
-    func testCap() {
-        XCTAssertEqual(Faceplate.loginCap(busy: false, inApp: true)?.label, "LOG IN TO YOUTUBE")
-        XCTAssertEqual(Faceplate.loginCap(busy: false, inApp: true)?.lit, true)
-        XCTAssertEqual(Faceplate.loginCap(busy: true, inApp: true)?.lit, false)
-        XCTAssertNil(Faceplate.loginCap(busy: false, inApp: false))   // fallback: no button
-    }
-
     func testPromptOnlyForItsLink() {
         let st = ViewState.needsLogin(LoginPrompt(url: "https://a", reason: "bot"))
         XCTAssertNotNil(Faceplate.loginPrompt(st, url: " https://a "))

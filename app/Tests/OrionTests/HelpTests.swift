@@ -210,7 +210,6 @@ final class HelpTests: XCTestCase {
         XCTAssertTrue(HelpText.login.body.lowercased().contains("age-restricted"))
         XCTAssertFalse(HelpText.login.body.lowercased().contains("mp3"))
         // both surfaces pick it for the login cap
-        XCTAssertTrue(try source("Face/FaceplateFace.swift").contains(".helpTip(HelpText.login)"))
         XCTAssertTrue(try source("Face/PocketView.swift").contains("login ? HelpText.login : HelpText.download"))
     }
 
@@ -219,8 +218,7 @@ final class HelpTests: XCTestCase {
         XCTAssertTrue(HelpText.all.contains(HelpText.nextFile))
         XCTAssertTrue(HelpText.all.contains(HelpText.readout))
         XCTAssertTrue(try source("Face/PocketView.swift").contains(".helpTip(glyph == \"‹\" ? HelpText.prevFile : HelpText.nextFile)"))
-        XCTAssertTrue(try source("Face/LCD.swift").contains(".helpTip(HelpText.readout)"))
-        XCTAssertTrue(try source("Face/PocketView.swift").contains(".helpTip(HelpText.readout)"))
+        XCTAssertTrue(try source("Face/LCD.swift").contains(".helpTip(state.surface == .bar ? HelpText.dropZone : HelpText.readout)"))
     }
 
     func testSettingsPermissionsAndDoctorHaveEntries() throws {
@@ -550,8 +548,7 @@ final class HelpTests: XCTestCase {
                 _ = ImageRenderer(content: view.environment(\.helpTipForced, tip.id).environment(\.colorScheme, .dark)).cgImage
                 if let p = seen[tip.id] { frames.append(HelpTipLogic.TipFrame(id: tip.id, rect: p.control)) }
             }
-            // option C's pocket holds 14 tipped controls (PocketTests.testPocketDrawsOptionCControlsOnly)
-            XCTAssertGreaterThan(frames.count, name == "pocket" ? 13 : 25, "\(name): too few tips drawn to prove anything")
+            XCTAssertGreaterThan(frames.count, 25, "\(name): too few tips drawn to prove anything")
             for (i, f) in frames.enumerated() {
                 // the middle and each corner, a little in (a circle's corners are not its own)
                 let c = f.rect

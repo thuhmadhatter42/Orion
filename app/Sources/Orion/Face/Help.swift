@@ -620,19 +620,31 @@ extension View {
     func helpTipLayer() -> some View { modifier(HelpTipLayer()) }
 }
 
-// MARK: the HELP chip
-
-/// HELP in the footer: an outlined chip in the display colour when off (so it reads as a button,
-/// not a disabled one; J 2026-11-17), filled amber (the ×1 chip's lit look) when on.
 struct HelpChip: View {
+    @Environment(\.palette) private var palette
     let on: Bool
     let action: () -> Void
+    @State private var hover = false
+
+    static let side: CGFloat = 18
 
     var body: some View {
-        // the footer's one chip (FooterChip), lit while help mode is on
-        FooterChip(title: "HELP", label: "Help mode", on: on, accent: true, action: action)
-            .nativeHelp("Help mode: hover for tips")
-            .helpTip(HelpText.help)
-            .accessibility(hint: Text(on ? "Turns help mode off" : "Turns help mode on: hover for tips"))
+        Button(action: action) {
+            Text("?").font(Theme.T.label)
+                .foregroundColor(on ? palette.ink : hover ? palette.a1 : Theme.hex(0x9a9a9d))
+                .frame(width: HelpChip.side, height: HelpChip.side)
+                .background(Circle().fill(on ? palette.a1 : Color.clear))
+                .overlay(Circle().strokeBorder(on || hover ? palette.a1 : Theme.hex(0x55555a), lineWidth: 1))
+                .contentShape(Circle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onHover { hover = $0 }
+        .animation(Theme.Motion.hover, value: hover)
+        .pointingHand()
+        .nativeHelp("Help mode: hover for tips")
+        .helpTip(HelpText.help)
+        .accessibility(label: Text("Help mode"))
+        .accessibility(hint: Text(on ? "Turns help mode off" : "Turns help mode on: hover for tips"))
+        .accessibility(addTraits: on ? .isSelected : [])
     }
 }

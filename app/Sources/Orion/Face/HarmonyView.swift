@@ -1,16 +1,10 @@
 import AppKit
 import SwiftUI
 
-// Advanced mode's harmony column (orra-parity §2.2-2.6): the key wheel and the notes heard, the
-// chord strip (click = hear, drag = a MIDI clip) and MATCH TO, on the same amber-LCD glass as the
-// readout. Plain values in (PocketState), PocketActions out, like the rest of the window.
-
-/// Advanced mode's remembered choices, as plain values (DisplaySettings holds them).
 struct HarmonyPrefs: Equatable {
     var quality: ChordQuality = .triad
     var voicing: Voicing = .root
     var bars = 1
-    /// The project key MATCH TO compares with; nil = none picked.
     var matchKey: String? = nil
 
     init(quality: ChordQuality = .triad, voicing: Voicing = .root, bars: Int = 1, matchKey: String? = nil) {
@@ -18,41 +12,38 @@ struct HarmonyPrefs: Equatable {
     }
 }
 
-/// The column right of the window's module: one LCD glass with the wheel and the notes heard,
-/// the chords, and MATCH TO. Its height follows the module beside it.
 struct HarmonyPanel: View {
     @Environment(\.palette) private var palette
     let state: PocketState
     var actions = PocketActions()
 
-    static let width: CGFloat = 432
+    static let width: CGFloat = 356
 
     private var key: String? { HarmonyPanel.key(state) }
 
-    /// The key the panel works from (chords, MATCH TO): the key in use, pin or detector's #1.
     static func key(_ state: PocketState) -> String? { state.result?.keyInUse?.name }
     private var prefs: HarmonyPrefs { state.harmony }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             wheelAndNotes
-            HarmonyRule().padding(.vertical, Theme.S.l)
+            Spacer(minLength: Theme.S.s)
+            HarmonyRule()
+            Spacer(minLength: Theme.S.s)
             chords
-            HarmonyRule().padding(.vertical, Theme.S.l)
+            Spacer(minLength: Theme.S.s)
+            HarmonyRule()
+            Spacer(minLength: Theme.S.s)
             MatchToRow(key: key, target: prefs.matchKey, pick: actions.pickMatchKey)
-            Spacer(minLength: 0)
         }
-        .padding(.vertical, Theme.S.l)
-        .padding(.horizontal, Theme.S.lcd)
+        .padding(.vertical, 14)
+        .padding(.horizontal, 13)
         .frame(maxHeight: .infinity, alignment: .top)
         .lcdGlass(radius: Theme.R.well)
     }
 
-    // MARK: the wheel and the notes heard
-
     private var wheel: KeyWheel { HarmonyPanel.wheel(state, actions: actions) }
 
-    /// The wheel: a click sets Manual Key Selection; a click on the white (manual) section clears it.
     static func wheel(_ state: PocketState, actions: PocketActions) -> KeyWheel {
         let r = state.result ?? .blank
         return KeyWheel(keys: r.keys, manual: state.manualKey,
@@ -80,15 +71,11 @@ struct HarmonyPanel: View {
         }
     }
 
-    // MARK: the chords
-
     private var chords: some View {
         let quality = prefs.quality
         let diatonic = key.map { Harmony.diatonic($0, quality: quality) } ?? []
         let borrowed = key.map { Harmony.borrowedRow($0, quality: quality) } ?? []
         return VStack(alignment: .leading, spacing: 0) {
-            // "click = hear, drag = MIDI" lives in the chords' help tip (J, 2026-11-09: less text by
-            // default); the key's name is already on the readout, so the head is just CHORDS
             HStack(spacing: Theme.S.m) {
                 Text.cap("CHORDS", palette).helpTip(HelpText.chords)
                 Spacer(minLength: 0)
@@ -108,7 +95,6 @@ struct HarmonyPanel: View {
                 }
             }
             chordControls.padding(.top, Theme.S.m)
-            // a new key crossfades the whole grid in place (Motion.swap)
             Crossfade(key ?? "", alignment: .top) { _ in
                 if diatonic.isEmpty {
                     Text("Click a key on the wheel, or listen to a song").font(Theme.T.caption).foregroundColor(palette.a3)
@@ -123,9 +109,8 @@ struct HarmonyPanel: View {
         }
     }
 
-    /// TRIAD / 7TH / 9TH · ROOT / 1ST / 2ND / OPEN.
     private var chordControls: some View {
-        HStack(spacing: Theme.S.m) { chordChoices; Spacer(minLength: 0) }
+        HStack(spacing: 0) { chordChoices }
     }
 
     @ViewBuilder private var chordChoices: some View {
@@ -133,6 +118,7 @@ struct HarmonyPanel: View {
                            selected: prefs.quality,
                            onSelect: { q in var p = prefs; p.quality = q; actions.setHarmony(p) })
                 .helpTip(HelpText.quality)
+            Spacer(minLength: Theme.S.xs)
             SegmentedChips(options: Voicing.allCases.map { .init(value: $0, title: $0.label, spoken: "Voicing: \($0.spoken)") },
                            selected: prefs.voicing,
                            onSelect: { v in var p = prefs; p.voicing = v; actions.setHarmony(p) })
@@ -140,20 +126,14 @@ struct HarmonyPanel: View {
     }
 }
 
-/// The hairline between the harmony column's sections (the readout's KeyStrip rule).
 struct HarmonyRule: View {
     @Environment(\.palette) private var palette
     var body: some View { Rectangle().fill(palette.a4).frame(height: 1) }
 }
 
-/// The chord grid (J 2026-11-09, design audit F10): one 7-column grid for both rows. Row one is
-/// the key's seven chords; row two, under a small BORROWED caption on the same left edge, holds
-/// each borrowed chord in the column of the degree it stands in for, the other columns empty.
-/// `cell` draws one chord (the window's click/drag cell, the Mini's press pad).
 struct ChordGrid<Cell: View>: View {
     @Environment(\.palette) private var palette
     let diatonic: [Chord]
-    /// Seven slots (Harmony.borrowedRow); nil = an empty column.
     let borrowed: [Chord?]
     var gap: CGFloat = Theme.S.xs
     var cellHeight: CGFloat = ChordFace.height
@@ -187,20 +167,14 @@ struct ChordGrid<Cell: View>: View {
     }
 }
 
-/// How one chord looks, in the window's grid and on the Mini. Diatonic: an A5 fill and an A4
-/// hairline (the tonic one step brighter). Borrowed: no fill, the same solid hairline (never
-/// dashed: dashed reads as an empty slot) and a small dot top-right as its mark. `lit` =
-/// sounding (solid amber, dark ink); `hover` = an A4 wash.
 struct ChordFace: View {
     @Environment(\.palette) private var palette
     let chord: Chord
     let tonic: Bool
     let lit: Bool
-    /// The Mini's computer key ("1", "Q"), top-left; nil = none.
     var hint: String? = nil
     var height: CGFloat = ChordFace.height
     var hover = false
-    /// The click just put the chord's MIDI clip on the clipboard: the numeral line says COPIED.
     var copied = false
 
     static let height: CGFloat = 48
@@ -212,7 +186,7 @@ struct ChordFace: View {
         return VStack(spacing: 2) {
             Text(chord.name).font(Theme.T.value)
                 .foregroundColor(lit ? palette.ink : tonic ? palette.a1 : palette.a2)
-                .lineLimit(1).minimumScaleFactor(0.8)
+                .lineLimit(1).minimumScaleFactor(0.6)
             Text(copied ? "COPIED" : chord.roman).font(Theme.T.caption)
                 .foregroundColor(lit ? palette.ink.opacity(0.8) : palette.a3)
                 .lineLimit(1)
@@ -242,8 +216,6 @@ struct ChordFace: View {
     }
 }
 
-/// One chord: its name and numeral. Click = hear it and copy its MIDI clip (paste it in Pro Tools'
-/// MIDI Editor or Ableton Live); drag = the clip into a DAW or Finder.
 struct ChordCell: View {
     let chord: Chord
     let tonic: Bool
@@ -279,7 +251,6 @@ struct ChordCell: View {
         }
     }
 
-    /// COPIED stays on the numeral line for `Theme.Motion.noteHold`; a second click restarts the count.
     private func showCopied() {
         copiedToken += 1
         let token = copiedToken
@@ -298,7 +269,6 @@ struct ChordCell: View {
     }
 }
 
-/// MATCH TO: the project key picker and the −6…+6 strip, the shift that fits lit.
 struct MatchToRow: View {
     @Environment(\.palette) private var palette
     let key: String?
@@ -337,8 +307,6 @@ struct MatchToRow: View {
         }
     }
 
-    /// The result, as a sentence in mixed case (design pass F6); nil = nothing to say yet (no
-    /// project key or no reading: the picker and the dim strip already say so).
     static func line(target: String?, shift: Int?) -> String? {
         guard let t = target, let s = shift else { return nil }
         return s == 0 ? "Already fits \(t)" : "Pitch the beat \(Transpose.label(s)) to fit \(t)"
@@ -352,38 +320,25 @@ struct MatchToRow: View {
     }
 }
 
-/// The circle of fifths: 12 majors outside, their relative minors inside. The key on show is
-/// lit, the runner-ups washed, the keys that fit it (its fifths neighbours and its relative)
-/// faintly outlined; a click pins a key as THE key (setManualKey, the same path as a click on a
-/// top-3 slot).
 struct KeyWheel: View {
     @Environment(\.palette) private var palette
     let keys: [(String, Int)]
-    /// Manual Key Selection on show: its section is lit white (not the display colour), hovering
-    /// it swaps its name for the reset arrow, and a click there clears it (`onClear`).
     var manual: ManualKey? = nil
     var onChoose: ((String) -> Void)? = nil
     var onClear: (() -> Void)? = nil
 
-    static let side: CGFloat = 216
-    /// Three circles (J, 2026-11-09): the centre holds the Camelot code, minors fill the ring between
-    /// `innerRadius` and `middleRadius`, majors the ring between `middleRadius` and `outerRadius`.
-    /// A line between every two keys splits each ring into 12 sections; a lit key lights its section.
-    /// No MAJOR / MINOR ring labels (J 2026-11-09: the names already say C, Am).
-    static let innerRadius: CGFloat = 34
-    static let middleRadius: CGFloat = 70
-    static let outerRadius: CGFloat = 100
+    static let side: CGFloat = 190
+    static let innerRadius: CGFloat = 32
+    static let middleRadius: CGFloat = 65
+    static let outerRadius: CGFloat = 93
 
-    /// Position `i` (0 = top, clockwise) of the circle: (pitch class, minor).
     static func slot(_ i: Int, minor: Bool) -> (pc: Int, minor: Bool) {
         let major = (i * 7) % 12
         return (minor ? (major + 9) % 12 : major, minor)
     }
 
-    /// The key in use: the pin, else the detector's #1 (ManualKey.inUse, the one accessor).
     private var inUse: String? { ManualKey.inUse(keys: keys, pin: manual)?.name }
 
-    /// How a slot is lit: 0 = the key in use, 1 = another of the detector's top 3, nil = neither.
     func rank(_ pc: Int, minor: Bool) -> Int? {
         if let c = inUse.flatMap(KeyNames.parse), c.pitchClass == pc, c.minor == minor { return 0 }
         for k in keys.prefix(3) {
@@ -392,24 +347,17 @@ struct KeyWheel: View {
         return nil
     }
 
-    /// The keys that fit the key on show (KeyFit): outlined when they are not lit already.
     var fits: Set<WheelKey> { inUse.map { KeyFit.keys($0) } ?? [] }
 
-    /// The section under the mouse: slot index * 2 + (minor ? 1 : 0). nil = none.
     @State private var hovered: Int?
-    /// Offscreen renders: "wheel" hovers the manual section.
     @Environment(\.manualHoverForced) private var forcedHover
 
-    /// The manual section's id (slot index * 2 + minor); nil = no Manual Key Selection.
     var manualSection: Int? {
         guard let m = manual, let i = (0..<12).first(where: { KeyWheel.slot($0, minor: m.minor).pc == m.pitchClass })
         else { return nil }
         return i * 2 + (m.minor ? 1 : 0)
     }
 
-    /// A click on section `id` (slot index * 2 + minor): the white (manual) section clears Manual
-    /// Key Selection, any other makes its key the manual one. A section that does not resolve to a
-    /// key is logged as an error and changes nothing.
     func click(_ id: Int) {
         guard (0..<24).contains(id) else {
             AppLog.log("ERROR manual key selection: key wheel section \(id) does not resolve to a key; unchanged")
@@ -438,9 +386,7 @@ struct KeyWheel: View {
             }
             KeyWheelGrid().allowsHitTesting(false)
             center
-            // SwiftUI's onHover tracks a view's whole frame (every section is the full square), so the
-            // section under the mouse is worked out from the mouse position instead.
-            if !Pocket.snapshot {   // offscreen renders draw AppKit views as a placeholder
+            if !Pocket.snapshot {
                 MouseTracker { p in
                     let id = p.flatMap(KeyWheel.section(at:))
                     if id != hovered { hovered = id }
@@ -448,14 +394,11 @@ struct KeyWheel: View {
             }
         }
         .frame(width: KeyWheel.side, height: KeyWheel.side)
-        // the hover card rides the surface's card layer, at the mouse (Help.swift)
         .hoverCard(hover.map(tip(for:)), width: 196, follow: true)
         .accessibilityElement(children: .contain)
         .accessibility(label: Text("Key wheel"))
     }
 
-    /// The pop-up for the hovered section: how sure, and why it is lit (J, 2026-11-09: no extra text
-    /// on screen by default; the explanation appears only on hover, at the mouse).
     func tip(for id: Int) -> HelpTip {
         let i = id / 2, minor = id % 2 == 1
         let s = KeyWheel.slot(i, minor: minor)
@@ -463,28 +406,20 @@ struct KeyWheel: View {
         return HelpTip(title: info.title, body: info.why)
     }
 
-    /// The section (slot index * 2 + minor) under `p`, in the wheel's own square (y down); nil = the
-    /// centre, outside the wheel, or no point.
     static func section(at p: CGPoint) -> Int? {
         let dx = Double(p.x - side / 2), dy = Double(p.y - side / 2)
         let r = CGFloat((dx * dx + dy * dy).squareRoot())
         guard r >= innerRadius, r <= outerRadius else { return nil }
-        var a = atan2(dx, -dy) * 180 / .pi            // 0 = top, clockwise
+        var a = atan2(dx, -dy) * 180 / .pi
         if a < 0 { a += 360 }
         let i = Int((a + 15) / 30) % 12
         return i * 2 + (r < middleRadius ? 1 : 0)
     }
 
-    /// The name as the wheel spells it: exactly as the dial and the top 3 do (one key, one name
-    /// across the window and the pocket). Labels, hover cards and VoiceOver all read this.
     func name(_ pc: Int, minor: Bool) -> String {
         KeyWheel.name(pc, minor: minor, keys: keys)
     }
 
-    /// Key (`pc`, `minor`) as reading `keys` (already respelled, the detector's order: what the
-    /// dial and the top 3 draw) names it; a key the reading does not list gets Auto-Tune's name
-    /// (KeyChoice.keyName, the same rule the reading went through). A reading key whose name does
-    /// not resolve is skipped and logged once (the fallback spelling stands).
     static func name(_ pc: Int, minor: Bool, keys: [(String, Int)]) -> String {
         for k in keys {
             guard let c = KeyNames.parse(k.0) else { logUnresolved(k.0); continue }
@@ -493,7 +428,6 @@ struct KeyWheel: View {
         return KeyChoice.keyName(pc, minor: minor)
     }
 
-    /// Names already logged as unresolved (one line per name, not one per redraw).
     private static var unresolvedLogged = Set<String>()
     private static let unresolvedLock = NSLock()
 
@@ -503,14 +437,11 @@ struct KeyWheel: View {
         AppLog.log("ERROR key wheel spelling: reading key \"\(name)\" does not resolve to a key; the wheel keeps its own spelling")
     }
 
-    /// The scale's seven pitch classes.
     static func notes(_ pc: Int, minor: Bool) -> Set<Int> {
         Set((minor ? Scale.naturalMinor : Scale.major).map { ($0 + pc) % 12 })
     }
 
-    /// How sure the reading is of this key (0-100), nil = not one of its top three.
     func percent(_ pc: Int, minor: Bool) -> Int? {
-        // the manual key: the analyzer's own %, never the 0 it sits at when it was not detected
         if let m = manual, m.isKey(pc, minor: minor) { return m.detected }
         for k in keys.prefix(3) {
             if let c = KeyNames.parse(k.0), c.pitchClass == pc, c.minor == minor { return k.1 }
@@ -518,12 +449,10 @@ struct KeyWheel: View {
         return nil
     }
 
-    /// What the hover card says: the key and how sure, then why it relates to the key on show.
     func info(_ pc: Int, minor: Bool) -> (title: String, why: String) {
         let name = self.name(pc, minor: minor)
         let title = percent(pc, minor: minor).map { "\(name) · \($0)% SURE" } ?? name
         if let m = manual, m.isKey(pc, minor: minor) {
-            // Manual Key Selection (J 2026-11-09 15:19): the lock line, then what a click does
             return (title, "\(HelpText.manualLocked) \(HelpText.manualWheelReset)")
         }
         guard let k = inUse, let t = KeyNames.parse(k) else {
@@ -547,8 +476,6 @@ struct KeyWheel: View {
         return (title, "Shares \(shared) of 7 notes with \(topName)" + (shared <= 4 ? ", so it clashes." : "."))
     }
 
-    /// The key on show's Camelot code in the middle (the wheel's own numbering; what it is lives
-    /// in the help tip, not in a printed CAMELOT label).
     private var center: some View {
         ZStack {
             if let k = inUse, let code = Camelot.code(k) {
@@ -564,9 +491,6 @@ struct KeyWheel: View {
     }
 }
 
-/// One ring section between two lines: centred on slot `index` (0 = top, clockwise), 30° wide,
-/// from `inner` to `outer` radius, in the wheel's own square. `inset` pulls every edge in (the
-/// fit outline sits inside the grid lines).
 struct RingSector: Shape {
     let index: Int
     let inner: CGFloat
@@ -575,9 +499,8 @@ struct RingSector: Shape {
 
     func path(in rect: CGRect) -> Path {
         let c = CGPoint(x: rect.midX, y: rect.midY)
-        let mid = Double(index) * 30 - 90          // SwiftUI angles start at 3 o'clock, y down
+        let mid = Double(index) * 30 - 90
         let r0 = inner + inset, r1 = outer - inset
-        // the side edges move in by `inset` at each radius
         let d0 = Double(inset / r0) * 180 / .pi, d1 = Double(inset / r1) * 180 / .pi
         var p = Path()
         p.addArc(center: c, radius: r1, startAngle: .degrees(mid - 15 + d1), endAngle: .degrees(mid + 15 - d1), clockwise: false)
@@ -587,7 +510,6 @@ struct RingSector: Shape {
     }
 }
 
-/// The three circles and the 12 lines between keys, drawn once over the sections.
 private struct KeyWheelGrid: View {
     @Environment(\.palette) private var palette
     var body: some View {
@@ -609,18 +531,13 @@ private struct KeyWheelGrid: View {
     }
 }
 
-/// One key's section: lit whole when it is the key (solid, glowing), an A4 wash for a runner-up,
-/// a faint inset outline for a key that fits (quieter than a runner-up), an A4 wash on hover; the
-/// light eases in and out instead of jumping.
 private struct KeyWheelSection: View {
     @Environment(\.palette) private var palette
     let index: Int
     let minor: Bool
-    /// The key's name as the dial and the top 3 spell it (KeyWheel.name).
     let name: String
     let rank: Int?
     let fit: Bool
-    /// The Manual Key Selection: lit white instead of the display colour.
     var manual = false
     let hover: Bool
     let onChoose: ((String) -> Void)?
@@ -635,7 +552,6 @@ private struct KeyWheelSection: View {
         let mid = Double(index) * .pi / 6, r = (inner + outer) / 2
         let ink: Color = manual ? ManualLook.ink
             : rank == 0 ? palette.ink : (rank == 1 || hover) ? palette.a1 : fit ? palette.a2 : palette.a3
-        // Manual Key Selection hovered: the name gives way to the reset arrow (Motion.hover)
         let resetting = manual && hover && onClear != nil
         let label = ZStack {
             Text(name).font(Theme.face(minor ? Theme.T.captionSize : Theme.T.valueSize))
@@ -651,8 +567,6 @@ private struct KeyWheelSection: View {
             .animation(Theme.Motion.hover, value: resetting)
         let body = ZStack {
             shape.fill(fill)
-                // the key's section glows in the palette's colour, a Manual Key Selection in white (house glow
-                // module; High Contrast: none)
                 .paletteGlow(HouseGlow.Full.litButton, palette, active: manual || rank == 0,
                              color: manual ? palette.manualWhite : nil)
             if fit && rank == nil {
@@ -671,7 +585,6 @@ private struct KeyWheelSection: View {
         let role = manual ? ", the key, selected manually" : rank == 0 ? ", the key" : rank == 1 ? ", a runner-up" : fit ? ", fits the key" : ""
         return Group {
             if manual, let clear = onClear {
-                // a click on the white section clears Manual Key Selection
                 Button(action: clear) { body }
                     .buttonStyle(KeyWheelPress())
                     .pointingHand()
@@ -692,21 +605,17 @@ private struct KeyWheelSection: View {
     }
 }
 
-/// A press shows at once (brightens), so a click feels instant even before the key changes.
 private struct KeyWheelPress: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label.brightness(configuration.isPressed ? 0.12 : 0)
     }
 }
 
-/// The 12 pitch classes the analyzer heard, as LCD bars (strongest = full height). The key's
-/// scale notes are bright and dotted, the rest dim.
 struct NotesHeard: View {
     @Environment(\.palette) private var palette
     let chroma: [Double]
     let scale: Scale?
 
-    /// 0...1 against the strongest note (all zero stays zero).
     static func levels(_ chroma: [Double]) -> [Double] {
         let m = chroma.map { max(0, $0) }.max() ?? 0
         return chroma.map { m > 0 ? max(0, $0) / m : 0 }
@@ -730,7 +639,7 @@ struct NotesHeard: View {
                     }
                     .padding(.horizontal, 1)
                     Crossfade(scale?.name(pc) ?? KeyNames.pitchName(pc, sharps: true)) { n in
-                        Text(n).font(Theme.T.caption).fixedSize()
+                        Text(n).font(Font.custom("HelveticaNeue-Bold", size: 8)).fixedSize()
                             .foregroundColor(inScale ? palette.a2 : palette.a3)
                     }
                     .frame(height: 12)
@@ -739,7 +648,6 @@ struct NotesHeard: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        // in-scale / not-in-scale colours crossfade with the key (heights ease per bar above)
         .animation(Theme.Motion.swap, value: scale)
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text(spoken(lv)))
@@ -752,8 +660,6 @@ struct NotesHeard: View {
     }
 }
 
-/// Reports the mouse position (view coordinates, y down) while it moves over this view, nil when it
-/// leaves. Lets clicks through (hitTest nil); the tracking area still gets the moves.
 struct MouseTracker: NSViewRepresentable {
     let onMove: (CGPoint?) -> Void
 

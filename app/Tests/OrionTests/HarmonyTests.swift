@@ -412,10 +412,11 @@ final class HarmonyTests: XCTestCase {
     }
 
     func testAdvancedWindowIsWiderNotTaller() {
-        let a = FaceplateFace.size(advanced: true), b = FaceplateFace.size(advanced: false)
-        XCTAssertEqual(b, FaceplateFace.size)
-        XCTAssertEqual(a.height, b.height)
-        XCTAssertEqual(a.width, b.width + FaceplateFace.columnGap + HarmonyPanel.width)
+        for s in FaceSurface.allCases {
+            let a = FaceplateFace.size(s, advanced: true), b = FaceplateFace.size(s, advanced: false)
+            XCTAssertEqual(a.height, b.height)
+            XCTAssertEqual(a.width, b.width + FaceplateFace.moreWidth(s))
+        }
     }
 
     func testAdvancedShortcutIsFree() {

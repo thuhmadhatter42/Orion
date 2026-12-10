@@ -168,7 +168,7 @@ final class HouseRetrofitTests: XCTestCase {
             XCTAssertTrue(app.contains(need), need)
         }
         let face = try String(contentsOf: appDir.appendingPathComponent("Sources/Orion/Face/FaceplateFace.swift"), encoding: .utf8)
-        XCTAssertTrue(face.contains("FooterChip(title: \"REPORT\""), "the window has a Report button")
+        XCTAssertTrue(face.contains("FaceNav.Item(title: \"REPORT\""), "the window has a Report button")
         XCTAssertTrue(HelpText.all.contains(HelpText.report))
     }
 

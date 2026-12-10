@@ -1,9 +1,6 @@
 import AppKit
 import SwiftUI
 
-/// What the face's controls do (the window, the pocket, the plug-in). MenuBar.swift wires these to
-/// the engine, Listen, the DAW and Auto-Tune senders and the MIDI export: the same calls the window
-/// and the menus make.
 struct PocketActions {
     var setFactor: (TempoFactor) -> Void = { _ in }
     var page: (Int) -> Void = { _ in }
@@ -11,180 +8,54 @@ struct PocketActions {
     var pasteAndDownload: (String) -> Void = { _ in }
     var openLogin: () -> Void = {}
     var toggleListen: () -> Void = {}
-    /// New Song: Listen drops what it heard and its lock, and starts over.
     var newSong: () -> Void = {}
-    /// Hold / Release: freeze the reading on show (never automatic).
     var toggleHold: () -> Void = {}
-    /// MANUAL ⌄: the 24-key menu; the pick pins the key and teaches nothing.
     var manualMenu: () -> Void = {}
     var pickSource: () -> Void = {}
-    /// The pocket's drop zone, clicked: Analyze a File… (the open panel, then Intake).
     var analyzeFile: () -> Void = {}
     var sendDAW: () -> Void = {}
-    /// False = the key could not be written (a beep, and the cap says so).
     var sendAutoTune: () -> Bool = { true }
     var exportMidi: () -> Void = {}
     var showRecents: () -> Void = {}
-    /// Advanced mode (the window only): a click on a chord sounds it; a drag writes its MIDI clip
-    /// and hands the file over (nil = it could not be written); the chord / MATCH TO choices.
     var playChord: (Chord) -> Void = { _ in }
     var chordFile: (Chord) -> URL? = { _ in nil }
-    /// A click also copies the chord's MIDI clip to the clipboard; true = it is there. nil = this
-    /// surface does not copy (the cell says nothing about it).
     var copyChord: ((Chord) -> Bool)? = nil
     var setHarmony: (HarmonyPrefs) -> Void = { _ in }
     var pickMatchKey: () -> Void = {}
-    /// MINI: Beat Key Mini's floating pad panel, open / closed.
     var toggleMini: () -> Void = {}
-    /// The pocket's OPEN BEAT KEY ›: the full window to the front.
     var openWindow: () -> Void = {}
     var settings: () -> Void = {}
-    /// HELP: help mode on / off (both surfaces).
     var toggleHelp: () -> Void = {}
-    /// The window footer's ADVANCED box: Advanced mode on / off.
     var toggleAdvanced: () -> Void = {}
-    /// COLOR: the display colour picker (the app's colour wheel; the plug-in's swatches).
     var color: () -> Void = {}
-    /// REPORT: the house kit's Report sheet (the app's ReportCenter; the plug-in's FaceHouse.report).
     var report: () -> Void = {}
-    /// Manual Key Selection from the face: pin `key` on `result` (a key wheel or top-3 click), or
-    /// clear it (a click on the pinned slot, the wheel's white section, or the dial). The app writes
-    /// SpellingSettings (ManualKeySelection.swift); the plug-in, its instance's pin.
     var pinKey: (_ key: String, _ result: Result, _ source: ManualKeySource) -> Void = { _, _, _ in }
     var clearPin: (_ result: Result?, _ source: ManualKeySource) -> Void = { _, _ in }
-    /// The DOWNLOAD menu's pick (nil = Save Only), and closing it without a pick.
     var pickFormat: () -> Void = {}
     var pickPlacement: (DownloadPlacement?) -> Void = { _ in }
     var closeDownloadMenu: () -> Void = {}
-    /// EXPORT MIDI's drag-out (the plug-in's; nil = a click only).
     var midiDrag: (() -> NSItemProvider)? = nil
 }
 
 enum Pocket {
-    static let width: CGFloat = 376
-    static let listenCapWidth: CGFloat = 112
-    /// The drop zone's height: a cap and a half, an easy target for a file.
-    static let dropZoneHeight: CGFloat = 44
-    /// Offscreen renders (tests): AppKit-backed pieces (the link field) draw a stand-in.
     static var snapshot = false
 }
 
-/// The menu-bar popover (J 2026-11-22, option C "sleek + send"): a glance at the reading from inside
-/// a session. Top to bottom: the header, the readout (dial + key, BPM and its factor, top three
-/// keys), LISTEN and its source, the drop zone, the two send caps, then SETTINGS · HELP · OPEN BEAT
-/// KEY ›. Everything else lives in the window; QUIT is on the status item's right-click menu.
 struct PocketView: View {
     let state: PocketState
+    var url: Binding<String> = .constant("")
+    var fieldFocused: Binding<Bool> = .constant(false)
     var actions = PocketActions()
 
     var body: some View {
-        VStack(spacing: Theme.S.l) {
-            PocketHeader(state: state)
-            PocketLCD(state: state, actions: actions)
-            module
-            footer
-        }
-        .padding(Theme.S.l)
-        .frame(width: Pocket.width)
-        .environment(\.helpMode, state.help)
-        .helpTipLayer()
-        .background(PocketPlate())
-    }
-
-    // MARK: module: listen, the drop zone, send (on the plate itself: no extra panel box)
-
-    private var module: some View {
-        let g = Theme.S.s
-        return VStack(spacing: g) {
-            HStack(spacing: g) {
-                ListenCap(state: state, action: actions.toggleListen).frame(width: Pocket.listenCapWidth)
-                SourceField(source: state.source, level: state.level, listening: state.listening,
-                            action: actions.pickSource)
-            }
-            PocketDropZone(targeted: state.dropTargeted, action: actions.analyzeFile)
-            HStack(spacing: g) {
-                SendDAWCap(state: state, action: actions.sendDAW)
-                AutoTuneCap(state: state, send: actions.sendAutoTune)
-            }
-        }
-    }
-
-    // MARK: footer
-
-    /// SETTINGS · HELP on the left, OPEN BEAT KEY › on the right, each one FooterChip (the window's
-    /// chip). The row's fit is measured (PocketFooter).
-    private var footer: some View {
-        HStack(spacing: PocketFooter.gap) {
-            FooterChip(title: "SETTINGS", label: "Settings", action: actions.settings).helpTip(HelpText.settings)
-            HelpChip(on: state.help, action: actions.toggleHelp)
-            Spacer(minLength: PocketFooter.gap)
-            FooterChip(title: PocketFooter.openTitle, label: "Open the Beat Key window", accent: true,
-                       action: actions.openWindow)
-                .nativeHelp("Open the full Beat Key window")
-                .helpTip(HelpText.openWindow)
-        }
-        .frame(height: Theme.H.xs)
-    }
-}
-
-/// The pocket footer's fit, measured in the caption type, not guessed: the three chips and the gaps
-/// must fit the plate's width less its padding; a row that cannot fit is logged once.
-enum PocketFooter {
-    static let gap: CGFloat = Theme.S.s
-    static let openTitle = "OPEN BEAT KEY ›"
-    /// The plate's width less its padding.
-    static let usable: CGFloat = Pocket.width - Theme.S.l * 2
-    static let chipTitles = ["SETTINGS", "HELP", openTitle]
-    /// The chips, the HStack spacings (one per pair of children: the chips and the Spacer) and the
-    /// Spacer's minimum.
-    static var width: CGFloat {
-        chipTitles.map { FooterChip.width($0) }.reduce(0, +) + gap * CGFloat(chipTitles.count) + gap
-    }
-    static let fits: Bool = {
-        let w = width
-        if w > usable { AppLog.log("pocket footer: fit failure: SETTINGS, HELP and OPEN BEAT KEY need \(w) pt of \(usable)") }
-        return w <= usable
-    }()
-}
-
-/// The pocket's drop zone: "Drop audio here · or click to ANALYZE". A file dropped anywhere on the
-/// pocket goes to Intake (PocketContainer's one drop target; this zone lights while a file hovers);
-/// a click runs Analyze a File… (PocketActions.analyzeFile).
-struct PocketDropZone: View {
-    @Environment(\.palette) private var palette
-    /// A file hovers over the pocket.
-    let targeted: Bool
-    let action: () -> Void
-    @State private var hover = false
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
-        let hot = targeted || hover
-        Button(action: action) {
-            (Text("Drop audio here · or click to ").font(Theme.T.body)
-                + Text("ANALYZE").font(Theme.T.caption).tracking(Theme.T.captionTracking))
-                .foregroundColor(targeted ? palette.a1 : hover ? Theme.textHi : Theme.textLo)
-                .lineLimit(1)
-                .frame(maxWidth: .infinity)
-                .frame(height: Pocket.dropZoneHeight)
-                .background(shape.fill(targeted ? palette.a5 : Color.clear))
-                .overlay(shape.strokeBorder(targeted ? palette.a1 : hot ? Theme.textLo : Theme.textFaint,
-                                            style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])))
-                .contentShape(shape)
-        }
-        .buttonStyle(PlainButtonStyle())
-        .onHover { hover = $0 }
-        .animation(Theme.Motion.hover, value: hot)
-        .pointingHand()
-        .accessibility(label: Text("Analyze a file"))
-        .accessibility(hint: Text("Drop audio on the pocket, or click to choose files"))
-        .helpTip(HelpText.dropZone)
+        var s = state
+        s.surface = .bar
+        return FaceplateFace(state: s, picked: [], url: url, fieldFocused: fieldFocused,
+                             pickFocused: .constant(false), actions: actions)
     }
 }
 
 extension PocketActions {
-    /// DOWNLOAD (both surfaces): a login waiting = the login; the link in the field; with the
-    /// field empty, the link on the clipboard (one click: PASTE + DOWNLOAD).
     func downloadPressed(_ state: PocketState) {
         if state.needsLogin { openLogin(); return }
         if !state.downloadLit, state.clipboardReady, let link = state.clipboardLink { pasteAndDownload(link); return }
@@ -196,12 +67,8 @@ extension PocketActions {
 }
 
 extension PocketState {
-    /// The field holds nothing but spaces.
     var fieldEmpty: Bool { url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
 
-    /// The download cap's legend (both surfaces): LOG IN… while a login waits; PASTE + DOWNLOAD
-    /// with the field empty (the press takes the clipboard's link); DOWNLOAD once a link is
-    /// typed (the typed link wins over the clipboard).
     static func downloadTitle(url: String, needsLogin: Bool = false) -> String {
         if needsLogin { return "LOG IN…" }
         return url.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty ? "PASTE + DOWNLOAD" : "DOWNLOAD"
@@ -210,19 +77,33 @@ extension PocketState {
 }
 
 struct DownloadFormatChip: View {
+    @Environment(\.palette) private var palette
     let state: PocketState
     let action: () -> Void
+    @State private var hover = false
+
     var body: some View {
-        ChipMenuButton(title: state.downloadFormat.title, enabled: !state.busy, tracked: true, action: action)
-            .nativeHelp("File type DOWNLOAD saves: \(state.downloadFormat.spoken). Click to change")
-            .accessibility(label: Text("Download format \(state.downloadFormat.spoken)"))
-            .accessibility(hint: Text("Opens a menu: MP3, WAV, M4A or AIFF"))
-            .helpTip(HelpText.downloadFormat)
+        Button(action: { if !state.busy { action() } else { AppLog.log("face: FORMAT pressed while a job is running; no menu") } }) {
+            HStack(spacing: Theme.S.xs) {
+                Text(state.downloadFormat.title).captionStyle()
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold))
+            }
+            .foregroundColor(state.busy ? palette.a3 : hover ? palette.a1 : palette.a2)
+            .frame(height: Theme.H.lg)
+            .contentShape(Rectangle())
+            .fixedSize()
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onHover { hover = $0 }
+        .animation(Theme.Motion.hover, value: hover)
+        .pointingHand()
+        .nativeHelp("File type DOWNLOAD saves: \(state.downloadFormat.spoken). Click to change")
+        .accessibility(label: Text("Download format \(state.downloadFormat.spoken)"))
+        .accessibility(hint: Text("Opens a menu: MP3, WAV, M4A or AIFF"))
+        .helpTip(HelpText.downloadFormat)
     }
 }
 
-/// DOWNLOAD / PASTE + DOWNLOAD: lit for a typed link or, with the field empty, a link on the
-/// clipboard; dim when there is neither (a press beeps and logs).
 struct DownloadCap: View {
     let state: PocketState
     let action: () -> Void
@@ -231,9 +112,7 @@ struct DownloadCap: View {
         Button(action: action) {
             SSLCapStyle.label(state.downloadTitle).lineLimit(1).frame(maxWidth: .infinity)
         }
-        // not .disabled(): AppKit would grey the legend; an unlit cap only beeps
-        .buttonStyle(SSLCapStyle(lit: state.downloadLit || state.clipboardReady || (login && !state.busy),
-                                 height: Theme.H.lg))
+        .buttonStyle(SSLCapStyle(ready: state.downloadLit || state.clipboardReady || (login && !state.busy), padding: Theme.S.xs))
         .nativeHelp(help)
         .accessibility(label: Text(login ? "Log in to YouTube" : state.fieldEmpty ? "Paste and download" : "Download"))
         .accessibility(hint: Text(hint))
@@ -254,54 +133,31 @@ struct DownloadCap: View {
     }
 }
 
-// MARK: shared module parts (the pocket and the window draw these same views)
-
-/// The engraved line between the inputs and the send caps.
-struct ModuleRule: View {
-    var body: some View {
-        Rectangle().fill(Color.black.opacity(0.7)).frame(height: 1)
-            .overlay(Rectangle().fill(Color.white.opacity(0.05)).frame(height: 1).offset(y: 1))
-    }
-}
-
-/// LISTEN / STOP: the display-colour lamp while on.
 struct ListenCap: View {
-    @Environment(\.palette) private var palette
     let state: PocketState
-    var height: CGFloat = Theme.H.lg
     let action: () -> Void
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 6) {
-                if state.listening {
-                    LampShape(lamp: .listening).fill(Lamp.listening.color(palette.accent)).frame(width: 7, height: 7)
-                        .paletteGlow(HouseGlow.Full.led, palette)
-                }
-                SSLCapStyle.label(state.listening ? "STOP" : "LISTEN")
-            }
-            .frame(maxWidth: .infinity)
+            SSLCapStyle.label(state.listening ? "STOP" : "LISTEN").frame(maxWidth: .infinity)
         }
-        .buttonStyle(SSLCapStyle(lit: !state.listening && !state.busy, ready: state.listening, height: height))
+        .buttonStyle(SSLCapStyle(lit: state.listening || !state.busy))
         .accessibility(label: Text(state.listening ? "Stop listening" : "Start listening to \(state.source)"))
         .helpTip(HelpText.listen)
     }
 }
 
-/// NEW SONG · RESET as a square key beside HOLD: Listen drops what it heard and its lock, and
-/// starts over. The icon is the legend; the words live in the tooltip and VoiceOver.
 struct NewSongCap: View {
     let lit: Bool
     var keys: String? = nil
-    /// Square: as wide as it is tall (H.lg in the window's field row, H.md under LISTEN).
-    var height: CGFloat = Theme.H.lg
+    static let width: CGFloat = 34
     let action: () -> Void
     var body: some View {
         Button(action: action) {
             Image(systemName: "arrow.counterclockwise")
                 .font(.system(size: Theme.T.labelSize, weight: .bold))
-                .frame(width: height - SSLCapStyle.ring * 2)
+                .frame(width: NewSongCap.width)
         }
-        .buttonStyle(SSLCapStyle(lit: false, ready: lit, height: height, padding: 0))
+        .buttonStyle(SSLCapStyle(ready: lit, padding: 0))
         .nativeHelp("New song · reset")
         .accessibility(label: Text("New song: reset listening"))
         .accessibility(hint: Text("Drops what was heard and the lock, and listens again"
@@ -310,10 +166,8 @@ struct NewSongCap: View {
     }
 }
 
-/// HOLD: freeze the reading on show (a button, never automatic).
 struct HoldCap: View {
     let state: PocketState
-    var height: CGFloat = Theme.H.lg
     let action: () -> Void
     var body: some View {
         Button(action: action) {
@@ -323,7 +177,7 @@ struct HoldCap: View {
             }
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(SSLCapStyle(lit: state.held, ready: state.canHold && !state.held, height: height))
+        .buttonStyle(SSLCapStyle(on: state.held, ready: state.canHold))
         .nativeHelp(state.held ? "Release: follow the music again" : "Hold: freeze the reading on show")
         .accessibility(label: Text(state.held ? "Release hold" : "Hold reading"))
         .accessibility(hint: Text("Freezes the reading on show while listening carries on. Press again to follow the music"))
@@ -332,46 +186,38 @@ struct HoldCap: View {
     }
 }
 
-/// A pale send cap: full strength when it can act now, dim when there is nothing to send.
 struct ActionCap: View {
     let title: String
     let ready: Bool
     let label: String
-    /// The legend's side padding: the window's narrow send caps pass S.xs so SEND TO AUTO-TUNE fits.
-    var padding: CGFloat = SSLCapStyle.sidePadding
+    var padding: CGFloat = 2
     let action: () -> Void
     var body: some View {
         Button(action: { if ready { action() } }) {
             SSLCapStyle.label(title).lineLimit(1).minimumScaleFactor(0.8)
                 .frame(maxWidth: .infinity)
         }
-        .buttonStyle(SSLCapStyle(lit: false, ready: ready, padding: padding))
+        .buttonStyle(SSLCapStyle(ready: ready, padding: padding))
         .accessibility(label: Text(label))
     }
 }
 
-/// SEND TO <the DAW that is open>.
 struct SendDAWCap: View {
     let state: PocketState
-    var padding: CGFloat = SSLCapStyle.sidePadding
     let action: () -> Void
     var body: some View {
         let daw = state.daw.map { "SEND TO \($0.uppercased())" } ?? "SEND TO DAW"
-        ActionCap(title: daw, ready: state.canSend, label: daw.capitalized, padding: padding, action: action)
+        ActionCap(title: daw, ready: state.canSend, label: daw.capitalized, action: action)
             .helpTip(HelpText.sendDAW)
     }
 }
 
-/// SEND TO AUTO-TUNE: flashes SENT ✓ (or NOT SENT: no pitch corrector took the key) for a moment after the press.
-/// The cap is only live with a key (state.canAutoTune), so "no key" is never the reason.
 struct AutoTuneCap: View {
     let state: PocketState
-    var padding: CGFloat = SSLCapStyle.sidePadding
     let send: () -> Bool
     @State private var flash: String?
     var body: some View {
-        ActionCap(title: flash ?? "SEND TO AUTO-TUNE", ready: state.canAutoTune, label: "Send key to Auto-Tune",
-                  padding: padding) {
+        ActionCap(title: flash ?? "SEND TO AUTO-TUNE", ready: state.canAutoTune, label: "Send key to Auto-Tune") {
             let ok = send()
             flash = ok ? "SENT TO AUTO-TUNE ✓" : "AUTO-TUNE: NOT SENT"
             DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { flash = nil }
@@ -383,7 +229,6 @@ struct AutoTuneCap: View {
 struct ExportMidiCap: View {
     let state: PocketState
     let action: () -> Void
-    /// The plug-in: the cap also drags out the .mid (tempo + key) straight into the session.
     var drag: (() -> NSItemProvider)? = nil
     var body: some View {
         if let drag {
@@ -398,19 +243,7 @@ struct ExportMidiCap: View {
     }
 }
 
-/// RECENT ▾: the recent readings as a menu (File › Recent Readings' list).
-struct RecentLink: View {
-    static let title = "RECENT ▾"
-    let state: PocketState
-    let action: () -> Void
-    var body: some View {
-        FooterChip(title: RecentLink.title, label: "Recent readings", enabled: !state.recents.isEmpty, action: action)
-            .helpTip(HelpText.recent)
-    }
-}
-
 enum PocketText {
-    /// "youtube.com/watch?v=…" without the scheme and www.
     static func shortLink(_ s: String) -> String {
         var t = s
         for p in ["https://", "http://", "www.", "m."] where t.hasPrefix(p) { t.removeFirst(p.count) }
@@ -418,129 +251,8 @@ enum PocketText {
     }
 }
 
-/// Every footer action, both surfaces (J 2026-11-09 14:23: "two of them look like buttons and two
-/// of them look like words... why don't they all look the same?"): RECENT ▾, WINDOW, SETTINGS,
-/// COLOR and HELP are one outlined chip. H.xs high, R.cap corners, the caption type, 6 each
-/// side (FooterChip.padding). Dim outline at rest, brighter on hover, a faint fill while pressed, lit in the display
-/// colour while on (HELP, the open colour wheel), faint when there is nothing to do (no recents).
-struct FooterChip: View {
-    @Environment(\.palette) private var palette
-    let title: String
-    let label: String
-    var enabled = true
-    var on = false
-    /// COLOR's square of the colour in use, before the legend.
-    var swatch = false
-    /// HELP: outlined and lettered in the display colour while off, so it reads as a live button.
-    var accent = false
-    let action: () -> Void
-    @State private var hover = false
-
-    /// The chip's side padding: 6, not the grid's 8, so the window's six footer items (RECENT, SETTINGS, COLOR,
-    /// REPORT, HELP, ADVANCED) fit between the plate's screws with 8 between chips (FooterMetrics).
-    static let padding: CGFloat = 6
-    /// The chip's width for `title` (the caption type and tracking, both paddings, the swatch).
-    static func width(_ title: String, swatch: Bool = false) -> CGFloat {
-        textWidth(title) + padding * 2 + (swatch ? swatchSide + Theme.S.xs : 0)
-    }
-    /// `s` in the caption type and tracking (T.caption), rounded up.
-    static func textWidth(_ s: String) -> CGFloat {
-        let font = NSFont(name: "HelveticaNeue-Medium", size: Theme.T.captionSize) ?? .systemFont(ofSize: Theme.T.captionSize)
-        return ceil((s as NSString).size(withAttributes: [.font: font, .kern: Theme.T.captionTracking]).width)
-    }
-    static let swatchSide: CGFloat = 7
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous)
-        Button(action: { if enabled { action() } }) {
-            HStack(spacing: Theme.S.xs) {
-                if swatch {
-                    RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                        .fill(on ? palette.ink : palette.amber)
-                        .frame(width: FooterChip.swatchSide, height: FooterChip.swatchSide)
-                }
-                Text(title).captionStyle().lineLimit(1).fixedSize()
-            }
-            .padding(.horizontal, FooterChip.padding)
-            .frame(height: Theme.H.xs)
-            .contentShape(shape)
-        }
-        .buttonStyle(FooterChipStyle(on: on, enabled: enabled, hover: hover, accent: accent))
-        .onHover { hover = $0 }
-        .animation(Theme.Motion.hover, value: hover)
-        .pointingHand()
-        .accessibility(label: Text(label))
-        .accessibility(addTraits: on ? .isSelected : [])
-    }
-}
-
-/// The footer chip's look in each state (FooterChip): the outline, the fill and the legend.
-struct FooterChipStyle: ButtonStyle {
-    @Environment(\.palette) private var palette
-    let on: Bool
-    let enabled: Bool
-    let hover: Bool
-    var accent = false
-
-    func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous)
-        let pressed = configuration.isPressed && enabled
-        let hot = hover || pressed
-        var text: Color = on ? palette.ink : !enabled ? Theme.textFaint : hot ? Theme.textHi : Theme.textLo
-        var stroke: Color = on ? .clear : !enabled ? Theme.textFaint.opacity(0.5) : hot ? Theme.textLo : Theme.textFaint
-        if accent && !on && enabled {
-            text = hot ? palette.a1 : palette.a2
-            stroke = hot ? palette.a2 : palette.a3
-        }
-        let fill: Color = on ? (pressed ? palette.a2 : palette.amber) : pressed ? Theme.textFaint.opacity(0.4) : .clear
-        return configuration.label
-            .foregroundColor(text)
-            .background(shape.fill(fill))
-            .overlay(shape.stroke(stroke, lineWidth: 1))
-    }
-}
-
-// MARK: plate + header
-
-/// The popover's chassis: the window plate's gradient, sheen and grain, edge to edge.
-private struct PocketPlate: View {
-    var body: some View {
-        ZStack {
-            Theme.plateBody
-            LinearGradient(gradient: Gradient(stops: [
-                .init(color: Color.white.opacity(0), location: 0.30),
-                .init(color: Color.white.opacity(0.04), location: 0.45),
-                .init(color: Color.white.opacity(0), location: 0.60)]),
-                startPoint: UnitPoint(x: 0, y: 0.1), endPoint: UnitPoint(x: 1, y: 0.9))
-            if let n = Textures.noise { Image(nsImage: n).resizable(resizingMode: .tile) }
-        }
-    }
-}
-
-private struct PocketHeader: View {
-    let state: PocketState
-
-    var body: some View {
-        HStack(spacing: Theme.S.s) {
-            KeyGlyph().frame(width: 22, height: 13)
-            let t = Text(Brand.wordmark).font(Theme.T.label).tracking(Theme.T.labelSize * 0.24)
-            t.foregroundColor(.clear)
-                .overlay(Theme.vertical([(Theme.hex(0xf4f4f6), 0), (Theme.hex(0xababb0), 0.55), (Theme.hex(0xcbcbcf), 1)]).mask(t))
-                .fixedSize()
-                .accessibility(label: Text(Brand.name))
-                .helpBlocker()
-            Spacer()
-            StatusLegend(status: .of(state), metrics: .compact)
-        }
-        .frame(height: Theme.H.sm)
-    }
-}
-
-/// Beat Key's key, drawn: the dial head of the app icon (ring, hub), the shaft and its teeth.
-/// The status item draws the same path (MenuBarImage.key).
 struct KeyGlyph: View {
     @Environment(\.palette) private var palette
-    /// nil = the display colour.
     var color: Color? = nil
     var body: some View {
         KeyGlyphShape().fill(color ?? palette.amber, style: FillStyle(eoFill: true))
@@ -551,21 +263,19 @@ struct KeyGlyphShape: Shape {
     func path(in rect: CGRect) -> Path {
         var p = Path()
         let h = rect.height, w = rect.width
-        let d = h                                    // head diameter = full height
+        let d = h
         let head = CGRect(x: rect.minX, y: rect.minY, width: d, height: d)
         p.addEllipse(in: head)
-        p.addEllipse(in: head.insetBy(dx: d * 0.17, dy: d * 0.17))      // the ring
-        p.addEllipse(in: head.insetBy(dx: d * 0.36, dy: d * 0.36))      // the hub
+        p.addEllipse(in: head.insetBy(dx: d * 0.17, dy: d * 0.17))
+        p.addEllipse(in: head.insetBy(dx: d * 0.36, dy: d * 0.36))
         let shaftH = max(1.5, h * 0.2)
         let sy = rect.minY + h * 0.38
         let sx = rect.minX + d * 0.9
         p.addRect(CGRect(x: sx, y: sy, width: w - (sx - rect.minX) - h * 0.12, height: shaftH))
-        // the tip
         p.move(to: CGPoint(x: rect.maxX - h * 0.14, y: sy))
         p.addLine(to: CGPoint(x: rect.maxX, y: sy + shaftH / 2))
         p.addLine(to: CGPoint(x: rect.maxX - h * 0.14, y: sy + shaftH))
         p.closeSubpath()
-        // teeth: a short waveform under the shaft
         let tw = max(1, h * 0.12)
         let teeth: [CGFloat] = [0.30, 0.20, 0.36, 0.24]
         for (i, t) in teeth.enumerated() {
@@ -576,120 +286,21 @@ struct KeyGlyphShape: Shape {
     }
 }
 
-// MARK: the readout
-
-private struct PocketLCD: View {
-    @Environment(\.palette) private var palette
-    let state: PocketState
-    let actions: PocketActions
-
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .center, spacing: Theme.S.l) {
-                Dial(state: state, actions: actions).frame(width: Dial.side, height: Dial.side)
-                right.frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: Dial.side)
-            // the top keys under the dial (no keyboard, scale or tuning: those are the window's)
-            KeyStrip.topKeys(state, actions: actions)
-                .helpTip(HelpText.topKeys)
-                .padding(.top, Theme.S.l)
-        }
-        .padding(Theme.S.l)
-        .lcdGlass(radius: Theme.R.well)
-        .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
-    }
-
-    // MARK: right of the dial
-
-    @ViewBuilder private var right: some View {
-        switch state.readout {
-        case .result(let r, _, _, _, let o):
-            ResultSide(result: r, options: o, actions: actions)
-        case .working(let stage, let download):
-            VStack(alignment: .leading, spacing: 0) {
-                Text(Faceplate.stageText(stage)).font(Theme.T.title).tracking(Theme.T.titleTracking)
-                    .foregroundColor(palette.a1).lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-                RunningBar().padding(.top, Theme.S.m)
-                HStack(spacing: Theme.S.s) {
-                    ForEach(Faceplate.stepLights(stage: stage, download: download), id: \.0) { name, step in
-                        Text(step == .done ? "✓ \(name)" : name).captionStyle()
-                            .lineLimit(1).fixedSize()
-                            .foregroundColor(step == .on ? palette.a1 : step == .done ? palette.a2 : palette.a3)
-                    }
-                }
-                .padding(.top, Theme.S.m)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibility(label: Text(Faceplate.stageText(stage).capitalized))
-        case .listening(let status):
-            VStack(alignment: .leading, spacing: 0) {
-                Text("LISTENING").font(Theme.T.title).tracking(Theme.T.titleTracking).foregroundColor(palette.a1)
-                RunningBar().padding(.top, Theme.S.m)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibility(label: Text("Listening. \(status.lowercased())"))
-        case .error(let m, let download, let hint):
-            VStack(alignment: .leading, spacing: Theme.S.s) {
-                Text(Faceplate.errorText(m)).font(Theme.T.value)
-                    .foregroundColor(Theme.redText)
-                    .lineLimit(4).fixedSize(horizontal: false, vertical: true)
-                Text(hint ?? Faceplate.failureHint(download: download)).captionStyle()
-                    .foregroundColor(Theme.redHint(highContrast: palette.highContrast)).lineLimit(2)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibility(label: Text(m))
-        case .login(let a, let b, _):
-            message(a, b)
-        case .doctor(let r):
-            message(r.title, r.line, red: r.outcome == .failed).helpTip(HelpText.doctorResult)
-        case .idle:
-            // the empty state: an invitation, not a skeleton of missing numbers (F11)
-            VStack(alignment: .leading, spacing: Theme.S.s) {
-                Text(Faceplate.idleTitle).font(Theme.T.title).foregroundColor(palette.a2)
-                Text(Faceplate.pocketIdleHint).font(Theme.T.caption)
-                    .foregroundColor(palette.a3).fixedSize(horizontal: false, vertical: true)
-            }
-            .accessibilityElement(children: .ignore)
-            .accessibility(label: Text(Faceplate.pocketIdleLabel))
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            .contentShape(Rectangle())
-            .helpTip(HelpText.readout)
-        }
-    }
-
-    private func message(_ a: String, _ b: String, red: Bool = false) -> some View {
-        VStack(alignment: .leading, spacing: Theme.S.s) {
-            Text(a).font(Theme.T.value).foregroundColor(red ? Theme.redText : palette.a1)
-                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-            Text(b).captionStyle().foregroundColor(red ? Theme.redText : palette.a2)
-                .lineLimit(3).fixedSize(horizontal: false, vertical: true)
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibility(label: Text("\(a.capitalized). \(b.lowercased())"))
-    }
-}
-
-/// The lower half of the window's readout: a hairline ending in the MANUAL key menu, TOP KEYS (a
-/// click picks the key), the scale on a one-octave keyboard, and the scale line with the tuning.
-/// The pocket draws only its TOP KEYS (`topKeys`).
 struct KeyStrip: View {
     @Environment(\.palette) private var palette
     let state: PocketState
-    /// MANUAL ⌄: the 24-key menu (nil = not shown).
     var onManual: (() -> Void)? = nil
-    var keyboardHeight: CGFloat = FaceplateFace.keyboardHeight
-    /// TOP KEYS' pin / unpin (PocketActions.pinKey / clearPin).
+    var keyboardHeight: CGFloat = FaceplateFace.keyboardHeight(.app)
     var actions = PocketActions()
-    /// The hairline's row (MANUAL's height); the line runs through its middle.
     static let ruleRowHeight: CGFloat = Theme.H.sm
+    static let topKeysHeight: CGFloat = 33
+    static let scaleHeight: CGFloat = 16
+    static func height(keyboard: CGFloat) -> CGFloat {
+        ruleRowHeight + Theme.S.s + topKeysHeight + Theme.S.m + keyboard + Theme.S.s + scaleHeight + Theme.S.s + TuningMeterRow.height
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // the hairline runs into the menu at the strip's right edge (the % column's edge)
             HStack(spacing: Theme.S.m) {
                 Rectangle().fill(palette.a4).frame(height: 1)
                 if let manual = onManual {
@@ -699,6 +310,7 @@ struct KeyStrip: View {
             .frame(height: KeyStrip.ruleRowHeight)
             KeyStrip.topKeys(state, actions: actions)
                 .helpTip(HelpText.topKeys)
+                .frame(height: KeyStrip.topKeysHeight)
                 .padding(.top, Theme.S.s)
             NoteKeyboard(scale: state.scale).frame(height: keyboardHeight).helpTip(HelpText.keyboard)
                 .padding(.top, Theme.S.m)
@@ -707,16 +319,13 @@ struct KeyStrip: View {
         }
     }
 
-    /// TOP KEYS: a click on a slot pins its key; a click on the pinned slot unpins it.
     static func topKeys(_ state: PocketState, actions: PocketActions) -> TopKeys {
         TopKeys(keys: state.result?.keys ?? [], manual: state.manualKey,
                 onChoose: state.result.map { r in { k in actions.pinKey(k, r, .topKeys) } },
                 onClear: state.result.map { r in { actions.clearPin(r, .topKeysReset) } })
     }
 
-    /// "C minor  C D E♭ F G A♭ B♭": the key's name and its notes (nothing until there is a key).
     private var scaleLine: some View {
-        // a new key crossfades in place (Motion.swap)
         Crossfade(state.scale.map { "\($0.tonicName)\($0.minor ? "m" : "")" } ?? "", alignment: .leading) { _ in
             HStack(alignment: .firstTextBaseline, spacing: Theme.S.m) {
                 if let s = state.scale {
@@ -728,34 +337,23 @@ struct KeyStrip: View {
                 Spacer(minLength: 0)
             }
         }
-        .frame(height: 16)
+        .frame(height: KeyStrip.scaleHeight)
         .helpTip(HelpText.scale)
         .accessibilityElement(children: .combine)
     }
 }
 
-/// TUNING (J 2026-11-09, Orra's meter in Beat Key's amber): a thin −50 ¢ … +50 ¢ track with a
-/// centre tick and a marker at the offset (green within ±5 ¢), then "+0.1 ct  A4 = 440.0 Hz".
-/// Always drawn, so the readout never jumps: no reading = a dim track and a dash.
-/// J 2026-11-09: the track's centre tick (0 ct) sits on the panel's centre line; TUNING ends 12 pt
-/// left of the track, the reading starts 12 pt right of it (so the row as a whole sits left of centre).
 struct TuningMeterRow: View {
     @Environment(\.palette) private var palette
     let meter: TuningMeter?
 
     static let height: CGFloat = 12
     static let markerWidth: CGFloat = 4
-    /// TUNING to the track, the track to the reading.
     static let gap: CGFloat = Theme.S.m
-    /// Room for the reading: "−50.0 ct  A4 = 452.9 Hz" is 106.5 pt at the caption size.
     static let textWidth: CGFloat = 108
-    /// TUNING at the caption size and tracking (44 pt).
     static let labelWidth: CGFloat = 44
 
-    /// Where the row's three parts go in a row `width` wide (x from the row's left edge): the track
-    /// is centred on width / 2 and as long as the wider side (label or reading) allows.
     struct Layout: Equatable {
-        /// TUNING's right edge.
         let labelRight: CGFloat
         let trackX: CGFloat
         let trackWidth: CGFloat
@@ -794,7 +392,6 @@ struct TuningMeterRow: View {
             let w = g.size.width, mid = g.size.height / 2
             ZStack(alignment: .topLeading) {
                 Capsule().fill(palette.a4).frame(width: w, height: 2).offset(y: mid - 1)
-                // −25 / +25 ticks faint, the centre brighter
                 ForEach([0.25, 0.5, 0.75], id: \.self) { f in
                     Rectangle().fill(f == 0.5 ? palette.a3 : palette.a4)
                         .frame(width: 1, height: f == 0.5 ? 8 : 4)
@@ -810,16 +407,12 @@ struct TuningMeterRow: View {
         }
     }
 
-    /// The marker's left edge for `fraction` (0...1) on a track `width` wide, kept on the track.
     static func markerX(_ fraction: Double, width: CGFloat) -> CGFloat {
         let f = CGFloat(min(max(fraction, 0), 1))
         return min(max(f * width - markerWidth / 2, 0), max(0, width - markerWidth))
     }
 }
 
-/// MANUAL ⌄: set the key by hand. The LCD's one chip recipe with a chevron that says it drops a
-/// list: the 24 keys; the pick pins the key and teaches nothing. Dim
-/// with no reading.
 struct ManualKeyMenu: View {
     let enabled: Bool
     let action: () -> Void
@@ -833,13 +426,10 @@ struct ManualKeyMenu: View {
     }
 }
 
-/// A chip that opens a menu (MANUAL ⌄, MATCH TO's key): the segmented chips' recipe, one segment,
-/// a chevron 4 pt after the text.
 struct ChipMenuButton: View {
     @Environment(\.palette) private var palette
     let title: String
     var enabled = true
-    /// UPPERCASE legends are tracked; a key name ("Am") is not.
     var tracked = true
     let action: () -> Void
     @State private var hover = false
@@ -868,38 +458,22 @@ struct ChipMenuButton: View {
     }
 }
 
-/// The confidence dial around the key: twelve ticks (the icon's dial), a track, and an arc in
-/// the lamp's colour as long as the top key's confidence. The key sits in the middle, the lamp's
-/// shape and word under it, so the state reads without colour. Under the key sits the percentage
-/// (J 2026-11-09: "bring the confidence % back"; 0.1.46 had swapped it for the word), counting to
-/// each new reading with Motion.value; the lamp's word is the small label under it.
 struct Dial: View {
     @Environment(\.palette) private var palette
     let state: PocketState
-    /// The manual reset (PocketActions.clearPin).
     var actions = PocketActions()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var spin = false
 
-    /// The pocket's dial; the window's is `ResultReadout.dialSide`.
     static let side: CGFloat = 112
-    /// The box the dial fills: the ticks sit on its edge, the ring 12 inside it.
-    var side: CGFloat = Dial.side
-    /// The key name's size (the window's bigger dial passes ResultReadout.dialKeySize).
-    var keySize: CGFloat = Theme.T.keySize
-    /// The pocket's dial has no room for a word under the %.
-    private var compact: Bool { side < 120 }
+    private var side: CGFloat { Dial.side }
+    private var keySize: CGFloat { Theme.T.keySize }
 
-    /// The mouse is over the dial (only acted on during a Manual Key Selection).
     @State private var hovering = false
     @State private var cursorPushed = false
-    /// Offscreen renders: "dial" draws the dial hovered.
     @Environment(\.manualHoverForced) private var forcedHover
 
-    /// Manual Key Selection on show (J 2026-11-09 15:19): key, ring and status line go white, the
-    /// status says MANUAL (no lamp, no %: the % is Beat Key's confidence, not the user's).
     var manual: Bool { state.manualKey != nil && state.result?.keyInUse != nil }
-    /// Manual and hovered: the key name gives way to the reset arrow, a click clears it.
     var resetting: Bool { manual && (hovering || forcedHover == "dial") }
 
     var body: some View {
@@ -908,7 +482,6 @@ struct Dial: View {
         let color = manual ? palette.manualWhite : isWorking ? palette.amber : (lamp.map { $0.color(palette.accent) } ?? palette.amber)
         let key = state.result?.keyInUse?.name
         ZStack {
-            // ticks
             ForEach(0..<12, id: \.self) { i in
                 Capsule().fill(i % 3 == 0 ? palette.a3 : palette.a4)
                     .frame(width: i % 3 == 0 ? 2 : 1.5, height: i % 3 == 0 ? 7 : 5)
@@ -917,8 +490,6 @@ struct Dial: View {
             }
             Circle().stroke(palette.a5, lineWidth: 5).padding(12)
             if let c = state.confidence {
-                // the arc eases to each new confidence; its colour crossfades with the lamp. Manual
-                // Key Selection: a closed white ring (locked by the user, not a confidence)
                 Circle().trim(from: 0, to: manual ? 1 : CGFloat(c))
                     .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .animation(Theme.Motion.swap, value: lamp)
@@ -928,7 +499,6 @@ struct Dial: View {
                     .paletteGlow(HouseGlow.Full.litChip, palette, color: color)
                     .animation(Theme.Motion.value, value: c)
             } else if lamp == .listening {
-                // listening / working with no key yet: a short arc going round
                 Circle().trim(from: 0, to: 0.18)
                     .stroke(color, style: StrokeStyle(lineWidth: 5, lineCap: .round))
                     .rotationEffect(.degrees(spin ? 270 : -90))
@@ -936,34 +506,15 @@ struct Dial: View {
                     .padding(12)
                     .paletteGlow(HouseGlow.Full.litChip, palette, color: color)
                     .onAppear { if !reduceMotion && !Pocket.snapshot { DispatchQueue.main.async { spin = true } } }
-                    // the arc leaves when a key arrives; reset so it turns again the next time it appears
                     .onDisappear { spin = false }
             }
             VStack(spacing: Theme.S.xs) {
                 keyName(key)
                 if manual {
-                    // MANUAL in white where LOCKED / UNSURE / the % would be, no lamp glyph
                     Text(ManualLook.word).captionStyle().foregroundColor(palette.manualWhite)
                         .lineLimit(1).fixedSize()
                         .transition(.opacity)
-                } else if let c = state.confidence, key != nil {
-                    // the pocket's dial is too small for a word under the %: its lamp shape sits
-                    // beside the number instead (the word stays in the VoiceOver label)
-                    HStack(spacing: Theme.S.xs) {
-                        if compact, let l = lamp {
-                            LampShape(lamp: l).fill(l.color(palette.accent)).frame(width: 7, height: 7)
-                        }
-                        Color.clear.frame(width: 0, height: 0)
-                            .modifier(CountingNumber(value: (c * 100).rounded(), suffix: "%"))
-                            .font(Theme.T.value.monospacedDigit())
-                            .foregroundColor(lamp.map { $0.textColor(palette.accent) } ?? palette.a2)
-                            .fixedSize()
-                            .liveAnimation(Theme.Motion.value, value: Int((c * 100).rounded()), live: true)
-                    }
-                    .helpTip(HelpText.confidence)
-                }
-                // LOCKED / UNSURE / HELD crossfade (Motion.swap), the small label under the %
-                if !manual && (!compact || key == nil || state.confidence == nil) {
+                } else {
                     Crossfade(key != nil ? lamp.map { state.held ? "HELD" : $0.spoken.uppercased() } ?? "KEY" : "KEY") { _ in
                         if let l = lamp, key != nil {
                             HStack(spacing: Theme.S.xs) {
@@ -984,7 +535,6 @@ struct Dial: View {
         .contentShape(Circle())
         .onHover(perform: hover)
         .onTapGesture { resetManual() }
-        // the reset card wins over the dial's help tip (an inner anchor wins); shown help mode or not
         .hoverCard(resetting ? HelpText.manualReset : nil)
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text(dialLabel))
@@ -992,15 +542,12 @@ struct Dial: View {
         .helpTip(HelpText.keyDial)
     }
 
-    /// The pointing hand only while a click would reset (balanced push / pop).
     private func hover(_ inside: Bool) {
         hovering = inside
         if inside && manual && !cursorPushed { NSCursor.pointingHand.push(); cursorPushed = true }
         if !inside && cursorPushed { NSCursor.pop(); cursorPushed = false }
     }
 
-    /// A click on the dial during a Manual Key Selection: clear it, detection takes over again.
-    /// Not manual = nothing (the dial behaves as it always has).
     func resetManual() {
         guard manual else { return }
         actions.clearPin(state.result, .dialReset)
@@ -1011,10 +558,7 @@ struct Dial: View {
         return false
     }
 
-    /// The big key: plain text, Auto-Tune's name, no click of its own. During a Manual Key
-    /// Selection the dial's click resets it and hovering swaps the name for the reset arrow.
     @ViewBuilder private func keyName(_ key: String?) -> some View {
-        // a new key crossfades over the old one in the same spot (Motion.swap)
         let manual = self.manual
         let text = Crossfade(key ?? "--") { k in
             Text(k).font(Theme.face(keySize))
@@ -1024,7 +568,6 @@ struct Dial: View {
                 .paletteGlow(HouseGlow.Full.litText, palette, active: manual, color: palette.manualWhite)
         }
         if manual {
-            // hovered: the name crossfades to the reset arrow (Motion.hover); the dial takes the click
             ZStack {
                 text.opacity(resetting ? 0 : 1)
                 Image(systemName: ManualLook.resetSymbol)
@@ -1039,7 +582,6 @@ struct Dial: View {
         }
     }
 
-    /// VoiceOver's label for the dial (the tests read it).
     var dialLabel: String {
         guard let k = state.result?.keyInUse else { return state.lamp == .listening ? "Listening" : "No key yet" }
         if manual { return "Key \(k.name), selected manually. Click to reset manual selection" }
@@ -1048,16 +590,12 @@ struct Dial: View {
     }
 }
 
-/// The BPM as the readout draws it (J 2026-11-09, "decimals small"): the whole number big and
-/// glowing, the decimals smaller and one step dimmer, on one baseline. No BPM = dim dashes.
 struct BPMNumber: View {
     @Environment(\.palette) private var palette
     let text: String?
     let whole: CGFloat
     let fraction: CGFloat
 
-    /// Each part crossfades on its own (Motion.swap): 120.4 → 120.5 fades only the decimals, the
-    /// whole number stays put; no counting, so a wobbling live tempo never looks busy.
     var body: some View {
         Crossfade(text == nil, alignment: .leading) { _ in
             if let t = text {
@@ -1084,38 +622,6 @@ struct BPMNumber: View {
     }
 }
 
-/// BPM (clickable, x0.5 / x1 / x2 chips) beside the dial, centred on it (the file line and its
-/// paging are the window's).
-private struct ResultSide: View {
-    @Environment(\.palette) private var palette
-    let result: Result
-    let options: ResultOptions
-    let actions: PocketActions
-
-    var body: some View {
-        let bpm = Tempo.text(result, factor: options.factor)
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: Theme.S.s) {
-                Text.cap("BPM", palette).helpBlocker()
-                Spacer(minLength: Theme.S.xs)
-                FactorChips(factor: options.factor, enabled: bpm != nil, set: actions.setFactor)
-            }
-            .frame(height: Theme.H.sm)
-            Button(action: { options.onCycleTempo?() }) {
-                BPMNumber(text: bpm, whole: Theme.T.keySize, fraction: Theme.T.titleSize)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(PlainButtonStyle())
-            .pointingHand()
-            .padding(.top, Theme.S.s)
-            .accessibility(label: Text(bpm.map { "BPM \($0)" } ?? "BPM not found"))
-            .accessibility(hint: Text("Click to switch between normal, double and half time"))
-            .helpTip(HelpText.bpm)
-        }
-    }
-}
-
-/// ×0.5 / ×1 / ×2 as one segmented control.
 struct FactorChips: View {
     let factor: TempoFactor
     let enabled: Bool
@@ -1131,20 +637,12 @@ struct FactorChips: View {
     }
 }
 
-/// How wide a chip's segments are.
 enum ChipWidth: Equatable {
-    /// The legend plus 8 pt each side.
     case fit
-    /// Every segment this wide.
     case fixed(CGFloat)
-    /// The segments share the width they are given.
     case fill
 }
 
-/// The LCD's one segmented control (design pass F9): one object, 20 pt high, radius 3, an A4
-/// outline with A4 dividers and no gaps. Unselected = A2 legend on an A5 fill; selected = an A1
-/// fill with dark ink; hover = an A4 wash. The BPM factor, the chord choices, the transpose
-/// strip and every single chip (MINI, SOUND) are this control.
 struct SegmentedChips<V: Hashable>: View {
     @Environment(\.palette) private var palette
     struct Option {
@@ -1157,11 +655,8 @@ struct SegmentedChips<V: Hashable>: View {
     let selected: V?
     var enabled = true
     var width: ChipWidth = .fit
-    /// A small tick under this option (the transpose strip's 0).
     var marked: V? = nil
-    /// nil = a display, not a control (the transpose strip).
     var onSelect: ((V) -> Void)? = nil
-    /// More than one lit at once (a tritone lights −6 and +6); nil = just `selected`.
     var lit: Set<V>? = nil
 
     var body: some View {
@@ -1224,7 +719,6 @@ private struct ChipSegment: View {
     }
 }
 
-/// A single chip (MINI, SOUND): the segmented control with one segment, lit when on.
 struct LCDChip: View {
     let title: String
     let on: Bool
@@ -1238,7 +732,6 @@ struct LCDChip: View {
     }
 }
 
-/// A small amber chevron that pages through dropped files (the arrow keys do the same).
 struct PageArrow: View {
     @Environment(\.palette) private var palette
     let glyph: String
@@ -1256,33 +749,13 @@ struct PageArrow: View {
     }
 }
 
-/// Beat Key's headline: the three likeliest keys with their percentages and a bar each, always the
-/// detector's own list. A click on a slot PINS that key (J 2026-11-18): the dial, wheel, chords and
-/// sends use it, and it stays in its slot while the other slots keep updating; a click on the
-/// pinned slot unpins it.
-/// No reading = the row keeps its height but draws nothing (an empty state, not a skeleton).
-///
-/// J 2026-11-09 03:42 ("the certainty percent is so far away from its key; it's closer to the next
-/// key than to the key it's talking about"): each key is one group, `1 Ab 85%`, the percent right
-/// after its name on the same baseline, a size smaller and one amber step dimmer, the bar under
-/// the group. Groups sit `groupGap` apart, far more than anything inside a group (proximity).
 struct TopKeys: View {
     @Environment(\.palette) private var palette
-    /// The detector's list, in its own order.
     let keys: [(String, Int)]
-    /// The pinned key (J 2026-11-09 15:19; pinned in place since 2026-11-18): its name white and
-    /// MANUAL where the % would be (no made-up number, an empty bar); the other slots keep the
-    /// detector's keys and real %, so an 80 % key in slot 2 beside a pin in slot 1 reads as
-    /// "detected, but overruled".
     var manual: ManualKey? = nil
     var onChoose: ((String) -> Void)? = nil
-    /// A click on the pinned slot.
     var onClear: (() -> Void)? = nil
 
-    /// The three slots as drawn: the detector's top 3 in its order, except that a pinned key holds
-    /// the slot it was pinned in (ManualKey.slot) and the detector's other keys fill the rest, live.
-    /// A pin with no slot (it was not in the top 3) takes none: the slots are the detector's, and
-    /// the dial and wheel show the pin. A slot beyond the detector's list goes last, logged.
     static func arranged(keys: [(String, Int)], manual: ManualKey?) -> [(name: String, percent: Int, pinned: Bool)] {
         let detector = keys.prefix(3).map { (name: $0.0, percent: $0.1, pinned: false) }
         guard let m = manual, let want = m.slot else { return detector }
@@ -1296,20 +769,17 @@ struct TopKeys: View {
         return out
     }
 
-    /// Slot `i` is the pinned key.
     static func isManual(_ i: Int, keys: [(String, Int)], manual: ManualKey?) -> Bool {
         let s = arranged(keys: keys, manual: manual)
         return i < s.count && s[i].pinned
     }
 
-    /// What slot `i` shows after its name: MANUAL for the pinned key, else its %.
     static func label(_ i: Int, keys: [(String, Int)], manual: ManualKey?) -> String? {
         let s = arranged(keys: keys, manual: manual)
         guard i < s.count else { return nil }
         return s[i].pinned ? ManualLook.word : "\(s[i].percent)%"
     }
 
-    /// VoiceOver: "Top keys: Am, selected manually, Ebm 80 percent, Gb 9 percent".
     static func spoken(keys: [(String, Int)], manual: ManualKey?) -> String {
         let s = arranged(keys: keys, manual: manual)
         guard !s.isEmpty else { return "No keys yet" }
@@ -1317,11 +787,8 @@ struct TopKeys: View {
             .joined(separator: ", ")
     }
 
-    /// Between the three groups.
     static let groupGap: CGFloat = Theme.S.xl
-    /// Rank to name, inside a group.
     static let rankGap: CGFloat = Theme.S.xs
-    /// Name to its percent, inside a group.
     static let percentGap: CGFloat = Theme.S.s
 
     var body: some View {
@@ -1342,7 +809,6 @@ struct TopKeys: View {
                 }
             }
         }
-        // percentages count and bars ease between readings; the first reading lands at once
         .liveAnimation(Theme.Motion.value, value: slots.map { $0.percent }, live: !slots.isEmpty)
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text(TopKeys.spoken(keys: keys, manual: manual)))
@@ -1361,7 +827,6 @@ struct TopKeys: View {
                         .lineLimit(1).minimumScaleFactor(0.7)
                 }
                 .padding(.trailing, TopKeys.percentGap)
-                // MANUAL in place of the manual key's % (crossfades with Motion.swap)
                 Crossfade(isManual, alignment: .leading) { m in
                     if m {
                         Text(ManualLook.word).captionStyle().foregroundColor(palette.manualWhite)
@@ -1376,12 +841,10 @@ struct TopKeys: View {
                 }
                 Spacer(minLength: 0)
             }
-            // a name of another width: its percent slides along with the crossfade (Motion.swap)
             .animation(Theme.Motion.swap, value: k?.name)
             GeometryReader { g in
                 ZStack(alignment: .leading) {
                     Capsule().fill(palette.a5)
-                    // the manual key has no detection % to draw: an empty track
                     Capsule().fill(first ? palette.a1 : palette.a3)
                         .frame(width: isManual ? 0 : g.size.width * CGFloat(min(100, max(0, k?.percent ?? 0))) / 100)
                 }
@@ -1389,14 +852,9 @@ struct TopKeys: View {
             .frame(height: 3)
         }
         .frame(maxWidth: .infinity)
-        .opacity(k == nil ? 0 : 1)   // keeps its height: the readout never jumps
+        .opacity(k == nil ? 0 : 1)
     }
 
-    // MARK: layout, measured (pure; the tests hold the proximity rule to it)
-
-    /// Where each group's pieces land in a strip `width` wide, measured with the row's own fonts:
-    /// `own` = the gap from a name's end to its percent, `next` = from that percent's end to the
-    /// next group's rank (nil for the last group).
     static func gaps(width: CGFloat, keys: [(String, Int)]) -> [(own: CGFloat, next: CGFloat?)] {
         let cell = (width - groupGap * 2) / 3
         func w(_ s: String, _ size: CGFloat, _ face: String) -> CGFloat {
@@ -1412,12 +870,10 @@ struct TopKeys: View {
     }
 }
 
-/// One octave, C to B. The scale's notes are lit; the tonic is brightest and carries a dot.
 struct NoteKeyboard: View {
     @Environment(\.palette) private var palette
     let scale: Scale?
     static let whites = [0, 2, 4, 5, 7, 9, 11]
-    /// Black keys: pitch class and the white-key gap (1...6) they sit over.
     static let blacks: [(pc: Int, gap: Int)] = [(1, 1), (3, 2), (6, 4), (8, 5), (10, 6)]
 
     var body: some View {
@@ -1438,7 +894,6 @@ struct NoteKeyboard: View {
                 }
             }
         }
-        // lit keys, the tonic and its dot crossfade to the new key (Motion.swap)
         .animation(Theme.Motion.swap, value: scale)
         .accessibilityElement(children: .ignore)
         .accessibility(label: Text(scale.map { "Scale: " + $0.spelled.joined(separator: ", ") } ?? "No scale yet"))
@@ -1448,7 +903,6 @@ struct NoteKeyboard: View {
         let on = scale?.notes.contains(pc) ?? false
         let tonic = scale?.tonic == pc
         let shape = RoundedRectangle(cornerRadius: Theme.R.cap, style: .continuous)
-        // tonic A1, the scale's other notes A3, the rest an A5 body with an A4 edge
         let fill: Color = tonic ? palette.a1 : on ? palette.a3 : (black ? Theme.hex(0x070806) : palette.a5)
         return ZStack(alignment: .bottom) {
             shape.fill(fill)
@@ -1462,48 +916,34 @@ struct NoteKeyboard: View {
                     .padding(.bottom, black ? 6 : 18)
             }
         }
-        // black keys sit on the white ones: a dark gap around them
         .background(black ? shape.fill(Theme.hex(0x050604)).padding(-1.5) : nil)
     }
 }
 
-/// The source picker as a recessed field: the source's name, a ▾, and the input meter.
 struct SourceField: View {
     @Environment(\.palette) private var palette
     let source: String
     let level: Float
     let listening: Bool
-    /// The gap between the meter's segments: the window's narrower field passes 1.
-    var meterGap: CGFloat = 2
-    /// Draw the ▾ (FaceSurface.sourceIsMenu): only where the click opens a menu.
-    var menu = true
     let action: () -> Void
     static let segments = 12
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
         Button(action: action) {
-            // 8 between the name and the meter and between the meter and the chevron (the spacer
-            // takes no gap of its own on either side)
             HStack(spacing: 0) {
-                VStack(alignment: .leading, spacing: 1) {
+                HStack(alignment: .firstTextBaseline, spacing: Theme.S.s) {
                     Text("SOURCE").captionStyle().foregroundColor(Theme.textLo).lineLimit(1).fixedSize()
                     Text(source).font(Theme.T.body).foregroundColor(Theme.textHi)
                         .lineLimit(1).truncationMode(.middle).layoutPriority(1)
                 }
                 Spacer(minLength: Theme.S.s)
                 meter
-                if menu {
-                    Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundColor(palette.a2)
-                        .padding(.leading, Theme.S.s)
-                }
+                Image(systemName: "chevron.down").font(.system(size: 8, weight: .bold)).foregroundColor(palette.a2)
+                    .padding(.leading, Theme.S.s)
             }
-            .padding(.horizontal, Theme.S.m)
-            .frame(height: Theme.H.lg)
-            .background(Theme.panelDeep.clipShape(shape))
-            .innerShadow(shape, Color.black.opacity(0.9), blur: 5, y: 2)
-            .ring(radius: Theme.R.well, spread: 1, Theme.black)
-            .background(shape.fill(Color.white.opacity(0.05)).offset(y: 1).padding(-1))
+            .padding(.horizontal, 10)
+            .recessedField()
             .contentShape(shape)
         }
         .buttonStyle(PlainButtonStyle())
@@ -1513,21 +953,17 @@ struct SourceField: View {
         .helpTip(HelpText.source)
     }
 
-    /// Listen's own level object when the app put one in the environment (the window and the
-    /// popover): only the segments observe it, so its 20 Hz ticks never redraw the rest of the
-    /// face. nil = `level` (offscreen renders and tests).
     @Environment(\.liveLevel) private var liveLevel
 
     @ViewBuilder private var meter: some View {
         if let l = liveLevel {
-            LiveMeterSegments(meter: l, listening: listening, gap: meterGap)
+            LiveMeterSegments(meter: l, listening: listening, gap: 1)
         } else {
-            MeterSegments(level: level, listening: listening, gap: meterGap)
+            MeterSegments(level: level, listening: listening, gap: 1)
         }
     }
 }
 
-/// The meter's segments fed by Listen's level object (redrawn alone on each tick).
 private struct LiveMeterSegments: View {
     @ObservedObject var meter: LiveLevel
     let listening: Bool
@@ -1540,14 +976,12 @@ private struct LiveLevelKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Listen's input level for the source field's meter (LiveController.meter).
     var liveLevel: LiveLevel? {
         get { self[LiveLevelKey.self] }
         set { self[LiveLevelKey.self] = newValue }
     }
 }
 
-/// Twelve LED segments: green, then amber, then red at the top.
 private struct MeterSegments: View {
     @Environment(\.palette) private var palette
     let level: Float
@@ -1561,7 +995,7 @@ private struct MeterSegments: View {
                 let c: Color = i >= 10 ? Theme.red : i >= 7 ? palette.amber : Theme.green
                 RoundedRectangle(cornerRadius: 1)
                     .fill(i < n ? c : c.opacity(palette.highContrast ? 0.22 : 0.12))
-                    .frame(width: 3, height: 6 + CGFloat(i) * 0.9)
+                    .frame(width: 2, height: 6 + CGFloat(i) * 0.9)
             }
         }
         .frame(height: 18, alignment: .bottom)

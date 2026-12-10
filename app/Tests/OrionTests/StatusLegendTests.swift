@@ -68,8 +68,8 @@ final class StatusLegendTests: XCTestCase {
     /// The two surfaces differ only in size.
     func testMetricsAreTheSurfacesSizes() {
         XCTAssertEqual(StatusLegend.Metrics.regular,
-                       .init(lampSide: 8, gap: Theme.S.s, maxWidth: 250, glowRadius: 4))
-        XCTAssertEqual(StatusLegend.Metrics.compact, .init(lampSide: 7, gap: 6, maxWidth: 200, glowRadius: 3))
+                       .init(lampSide: 8, gap: Theme.S.s, maxWidth: 200, glowRadius: 4))
+        XCTAssertEqual(StatusLegend.Metrics.compact, .init(lampSide: 7, gap: 6, maxWidth: 160, glowRadius: 3))
         XCTAssertEqual(StatusLegend(status: .ready).metrics, .regular)
     }
 }

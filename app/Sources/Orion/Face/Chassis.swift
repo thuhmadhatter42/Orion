@@ -1,142 +1,127 @@
 import SwiftUI
 
-/// The plate's measures (Plate is generic, so they live here): padding, screws and their halos.
-enum PlateGeometry {
-    /// The plate's padding round its content.
-    static let padding: CGFloat = 12
-    /// A screw's distance from the plate's edge, its side, and the dark halo behind it.
-    static let screwInset: CGFloat = 6
-    static let screwSide: CGFloat = 10
-    static let screwHalo: CGFloat = 3
-    /// The four screws with their halos, in the plate's own coordinates (origin top left).
-    static func screwRects(width: CGFloat, height: CGFloat) -> [CGRect] {
-        let side = screwSide + screwHalo * 2
-        let near = screwInset - screwHalo
-        return [near, width - screwInset - screwSide - screwHalo].flatMap { x in
-            [near, height - screwInset - screwSide - screwHalo].map { y in CGRect(x: x, y: y, width: side, height: side) }
-        }
-    }
-}
+struct FaceHeader: View {
+    let state: PocketState
+    let onHelp: () -> Void
 
-/// The mockup's `.plate`: noise-and-sheen chassis, black outer rings, four screws.
-struct Plate<Content: View>: View {
-    let content: Content
-    /// FaceplateFace.plateWidth: the default window's plate; Advanced mode widens it for the harmony column.
-    var width: CGFloat
-    init(width: CGFloat, @ViewBuilder content: () -> Content) { self.width = width; self.content = content() }
-
-    private let r: CGFloat = 12
-
+    static let railInset: CGFloat = 10
+    static let railHeight: CGFloat = 48
+    static let height: CGFloat = 20
 
     var body: some View {
-        let shape = RoundedRectangle(cornerRadius: r, style: .continuous)
-        content
-            .padding(PlateGeometry.padding)
-            .frame(width: width)
-            .background(
-                ZStack {
-                    Theme.plateBody
-                    // 115deg sheen across the plate
-                    LinearGradient(gradient: Gradient(stops: [
-                        .init(color: Color.white.opacity(0), location: 0.32),
-                        .init(color: Color.white.opacity(0.05), location: 0.46),
-                        .init(color: Color.white.opacity(0), location: 0.60)]),
-                        startPoint: UnitPoint(x: -0.036, y: 0.119), endPoint: UnitPoint(x: 1.036, y: 0.881))
-                    Theme.vertical([(Color.white.opacity(0.06), 0), (Color.white.opacity(0), 0.04)])
-                    if let n = Textures.noise {
-                        Image(nsImage: n).resizable(resizingMode: .tile)
-                    }
-                }
-                .clipShape(shape)
-            )
-            .innerShadow(shape, Color.white.opacity(0.07), blur: 0, y: 1)
-            .overlay(screws)
-            .ring(radius: r, spread: 1, Theme.black)
-            .ring(radius: r, spread: 3, Theme.hex(0x0c0c0d))
-            .ring(radius: r, spread: 4, Theme.black)
-            .dropShadow(radius: r, Color.black.opacity(0.75), blur: 55, y: 26)
+        if state.surface == .app { rail } else { line }
     }
 
-    private var screws: some View {
-        VStack {
-            HStack { Screw(); Spacer(); Screw() }
-            Spacer()
-            HStack { Screw(); Spacer(); Screw() }
-        }
-        .padding(PlateGeometry.screwInset)
-    }
-}
-
-/// A silver corner screw with its slot at 32 degrees.
-struct Screw: View {
-    var body: some View {
-        Circle()
-            .fill(RadialGradient(gradient: Gradient(stops: [
-                .init(color: Theme.hex(0xdcdce0), location: 0),
-                .init(color: Theme.hex(0x85858a), location: 0.45),
-                .init(color: Theme.hex(0x2e2e31), location: 1)]),
-                center: UnitPoint(x: 0.34, y: 0.30), startRadius: 0, endRadius: 9.6))
-            .overlay(Circle().stroke(Color.white.opacity(0.5), lineWidth: 0.5).blur(radius: 0.5).clipShape(Circle()))
-            .overlay(
-                Rectangle().fill(Color.black.opacity(0.75))
-                    .frame(width: 7.6, height: 1.1)
-                    .rotationEffect(.degrees(32)))
-            .frame(width: PlateGeometry.screwSide, height: PlateGeometry.screwSide)
-            .background(Circle().fill(Color.white.opacity(0.03)).padding(-PlateGeometry.screwHalo))
-            .background(Circle().fill(Color.black.opacity(0.55)).padding(-2))
-            .shadow(color: Color.black.opacity(0.9), radius: 1, y: 1)
-            .accessibility(hidden: true)
-    }
-}
-
-/// The brushed header rail: chrome wordmark left, lamp + legend right.
-struct Rail: View {
-    let status: AppStatus
-
-    var body: some View {
+    private var rail: some View {
         let shape = RoundedRectangle(cornerRadius: Theme.R.well, style: .continuous)
-        HStack {
-            Wordmark()
-            Spacer()
-            StatusLegend(status: status)
+        return HStack(spacing: Theme.S.s) {
+            Wordmark(font: Theme.face(19), tracking: 5)
+            Spacer(minLength: Theme.S.s)
+            trailing(.regular)
         }
-        .padding(.horizontal, 22)
-        .frame(height: 58)
-        .background(
-            ZStack {
-                Theme.vertical([(Theme.hex(0x202023), 0), (Theme.hex(0x161618), 1)])
-                if let b = Textures.brushed {
-                    Image(nsImage: b).resizable(resizingMode: .tile)
+        .padding(.horizontal, Theme.S.l)
+        .frame(height: FaceHeader.railHeight)
+        .background(Theme.vertical([(Theme.hex(0x303033), 0), (Theme.hex(0x232325), 1)]).clipShape(shape))
+        .innerShadow(shape, Color.white.opacity(0.11), blur: 0, y: 1)
+        .ring(radius: Theme.R.well, spread: 1, Color.black.opacity(0.6))
+        .dropShadow(radius: Theme.R.well, Color.black.opacity(0.4), blur: 4, y: 2)
+    }
+
+    private var line: some View {
+        HStack(spacing: Theme.S.s) {
+            KeyGlyph().frame(width: 22, height: 13)
+            Wordmark(font: Font.custom("HelveticaNeue-Medium", size: 12), tracking: 3)
+            Spacer(minLength: Theme.S.s)
+            trailing(.compact)
+        }
+        .frame(height: FaceHeader.height)
+    }
+
+    private func trailing(_ metrics: StatusLegend.Metrics) -> some View {
+        HStack(spacing: Theme.S.s) {
+            StatusLegend(status: .of(state), metrics: metrics)
+            HelpChip(on: state.help, action: onHelp)
+        }
+    }
+}
+
+struct Wordmark: View {
+    let font: Font
+    let tracking: CGFloat
+
+    var body: some View {
+        Text(Brand.wordmark).font(font).tracking(tracking)
+            .foregroundColor(Theme.hex(0xcdcdcf))
+            .lineLimit(1).fixedSize()
+            .accessibility(label: Text(Brand.name))
+            .helpBlocker()
+    }
+}
+
+struct FaceNav: View {
+    struct Item {
+        let title: String
+        let label: String
+        let tip: HelpTip
+        var enabled = true
+        var on = false
+        var swatch = false
+        var menu = false
+        let action: () -> Void
+    }
+
+    static let height: CGFloat = 24
+    let items: [Item]
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Theme.R.key, style: .continuous)
+        HStack(spacing: 0) {
+            ForEach(Array(items.enumerated()), id: \.offset) { i, it in
+                if i > 0 { Rectangle().fill(Theme.hex(0x2b2b2d)).frame(width: 1) }
+                FaceNavButton(item: it)
+            }
+        }
+        .frame(height: FaceNav.height)
+        .background(shape.fill(Theme.hex(0x101011)))
+        .ring(radius: Theme.R.key, spread: 1, Theme.black)
+        .background(shape.fill(Color.white.opacity(0.06)).offset(y: 1).padding(-1))
+    }
+}
+
+private struct FaceNavButton: View {
+    @Environment(\.palette) private var palette
+    let item: FaceNav.Item
+    @State private var hover = false
+
+    var body: some View {
+        Button(action: { if item.enabled { item.action() } }) {
+            HStack(spacing: Theme.S.xs) {
+                if item.swatch {
+                    RoundedRectangle(cornerRadius: 2, style: .continuous).fill(palette.amber).frame(width: 8, height: 8)
+                }
+                Text(item.title).captionStyle().lineLimit(1).fixedSize()
+                if item.menu {
+                    Image(systemName: "chevron.down").font(.system(size: 7, weight: .bold))
+                        .foregroundColor(item.enabled ? palette.a2 : palette.a4)
                 }
             }
-            .clipShape(shape))
-        .innerShadow(shape, Color.white.opacity(0.07), blur: 0, y: 1)
-        .innerShadow(shape, Color.black.opacity(0.6), blur: 4, y: -2)
-        .dropShadow(radius: Theme.R.well, Color.black.opacity(0.5), blur: 4, y: 2)
+            .foregroundColor(!item.enabled ? Theme.textFaint : item.on || hover ? palette.a1 : Theme.hex(0xa5a39e))
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PlainButtonStyle())
+        .onHover { hover = $0 }
+        .animation(Theme.Motion.hover, value: hover)
+        .pointingHand()
+        .accessibility(label: Text(item.label))
+        .accessibility(addTraits: item.on ? .isSelected : [])
+        .helpTip(item.tip)
     }
 }
 
-/// BEAT KEY (Brand.wordmark) in Helvetica Neue Bold, .22em tracking, chrome gradient.
-struct Wordmark: View {
-    var body: some View {
-        let t = Text(Brand.wordmark).font(Theme.face(24)).tracking(24 * 0.22)
-        t.foregroundColor(.clear)
-            .overlay(
-                Theme.vertical([(Theme.hex(0xf4f4f6), 0), (Theme.hex(0xababb0), 0.55), (Theme.hex(0xcbcbcf), 1)])
-                    .mask(t))
-            .lineBox(24, 1)
-            .accessibility(label: Text(Brand.name))
-            .helpBlocker()    // readable: no help card sits on the name
-    }
-}
-
-/// The app's status as both surfaces say it: the window's rail and the pocket's header draw the
-/// same StatusLegend from this one derivation, word and colour.
 enum AppStatus: Equatable {
-    /// live = listening, with the source's name (LIVE · SOURCE).
     case ready, working, failed, live(String)
 
-    /// LIVE · <source> while listening, else the readout's state; a failed Run Doctor is FAILED.
     static func of(_ s: PocketState) -> AppStatus {
         if s.listening { return .live(s.source.uppercased()) }
         switch s.readout {
@@ -156,12 +141,8 @@ enum AppStatus: Equatable {
         }
     }
 
-    /// The lamp's outline (Lamp's colour-blind shapes): settled = the octagon, under way or
-    /// failed = the circle.
     var shape: Lamp { self == .ready ? .locked : .listening }
 
-    /// The word's colour, the lamp's fill and its glow (High Contrast: no glow, as everywhere).
-    /// READY green, WORKING and LIVE the display colour in use, FAILED red.
     struct Look: Equatable {
         let text: Color
         let lamp: Color
@@ -172,7 +153,6 @@ enum AppStatus: Equatable {
         let l: Look = {
             switch self {
             case .ready: return Look(text: Theme.greenText, lamp: Theme.green, glow: Theme.green)
-            // WORKING and LIVE are the display colour J picked (COLOR); only FAILED is red
             case .working, .live: return Look(text: palette.amber, lamp: palette.amber, glow: palette.amber)
             case .failed: return Look(text: Theme.redText, lamp: Theme.red, glow: Theme.red)
             }
@@ -181,8 +161,6 @@ enum AppStatus: Equatable {
     }
 }
 
-/// The status lamp and word (AppStatus), in the window's rail and the pocket's header; only the
-/// sizes differ (Metrics).
 struct StatusLegend: View {
     @Environment(\.palette) private var palette
     let status: AppStatus
@@ -190,16 +168,12 @@ struct StatusLegend: View {
 
     struct Metrics: Equatable {
         let lampSide: CGFloat
-        /// Lamp to word.
         let gap: CGFloat
-        /// The word truncates in the middle past this (a long source name).
         let maxWidth: CGFloat
         let glowRadius: CGFloat
 
-        /// The window's 58 pt rail.
-        static let regular = Metrics(lampSide: 8, gap: Theme.S.s, maxWidth: 250, glowRadius: 4)
-        /// The pocket's H.sm header.
-        static let compact = Metrics(lampSide: 7, gap: 6, maxWidth: 200, glowRadius: 3)
+        static let regular = Metrics(lampSide: 8, gap: Theme.S.s, maxWidth: 200, glowRadius: 4)
+        static let compact = Metrics(lampSide: 7, gap: 6, maxWidth: 160, glowRadius: 3)
     }
 
     var body: some View {
