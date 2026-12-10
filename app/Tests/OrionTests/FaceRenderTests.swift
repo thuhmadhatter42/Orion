@@ -88,6 +88,17 @@ final class FaceRenderTests: XCTestCase {
         }
     }
 
+    func testTheWheelGivesBackTheColorItIsHanded() {
+        for a in [Accent.amber, Accent(64, 170, 255), Accent(255, 64, 160), Accent(120, 230, 90), Accent(0, 0, 0), Accent(240, 240, 235)] {
+            let c = WheelColor(a), b = c.accent
+            for (x, y) in [(a.r, b.r), (a.g, b.g), (a.b, b.b)] { XCTAssertEqual(x, y, accuracy: 0.01, a.described) }
+            let d = c.aimed(at: c.position(side: 176), side: 176)
+            XCTAssertEqual(d.saturation, c.saturation, accuracy: 0.001)
+            if c.saturation > 0 { XCTAssertEqual(d.hue, c.hue, accuracy: 0.01) }
+        }
+        XCTAssertEqual(WheelColor(.amber).aimed(at: CGPoint(x: 900, y: 88), side: 176).saturation, 1)
+    }
+
     func testRenderEverySurface() throws {
         guard #available(macOS 13.0, *) else { throw XCTSkip("ImageRenderer is macOS 13+") }
         Pocket.snapshot = true
@@ -108,6 +119,10 @@ final class FaceRenderTests: XCTestCase {
         tip.help = true
         try write(face(tip).environment(\.helpTipForced, HelpText.matchTo.id), "bar-help-tip")
         try write(face(sample(.plugin, advanced: true)), "plugin-open-blue", Accent(64, 170, 255))
+        var wheel = sample(.plugin, advanced: false)
+        wheel.colorOpen = true
+        wheel.wheelColor = Accent(64, 170, 255)
+        try write(face(wheel), "plugin-color-wheel", Accent(64, 170, 255))
         var live = sample(.bar, advanced: false)
         live.listening = true
         live.level = 0.7

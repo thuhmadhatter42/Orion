@@ -48,6 +48,7 @@ struct PocketState {
     var miniOpen = false
     var help = false
     var colorOpen = false
+    var wheelColor: Accent? = nil
     var surface = FaceSurface.app
     var status: FaceStatus? = nil
     var sessionTempo: String? = nil

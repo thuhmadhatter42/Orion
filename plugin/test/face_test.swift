@@ -213,6 +213,23 @@ struct FaceTest {
         settings.scale = FaceSettings.defaultScale
         spin(0.2)
         check(face.frame.size == def, "back at the default size")
+        let wheel = PluginFace.actions(face.model, settings: settings)
+        func stored() -> Accent {
+            FaceSettings(defaults: UserDefaults(suiteName: ProcessInfo.processInfo.environment["BKP_FACE_SUITE"] ?? "")).picked
+        }
+        wheel.color()
+        wheel.pickColor(Accent(64, 170, 255), false)
+        check(settings.accent == Accent(64, 170, 255) && stored() == .amber, "the wheel recolors while it drags and saves nothing yet")
+        wheel.pickColor(Accent(64, 170, 255), true)
+        check(stored() == Accent(64, 170, 255), "letting go saves the color")
+        check(PluginFace.state(face.model, settings: settings).wheelColor == Accent(64, 170, 255), "the wheel shows the color picked")
+        spin(0.2)
+        render(face, shots + "/face-color-wheel.png")
+        wheel.pickColor(.amber, true)
+        check(settings.accent == .amber && stored() == .amber, "Reset to Amber")
+        wheel.color()
+        check(PluginFace.state(face.model, settings: settings).wheelColor == nil && logText(logDir).contains("COLOR wheel closed"), "COLOR closes the wheel")
+        spin(0.2)
         let w3 = offscreen(NSView())
 
         // ---- 3. SEND AUTO-TUNE to a temp path
